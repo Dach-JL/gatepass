@@ -44,4 +44,14 @@ describe('Health & Error Contract (e2e)', () => {
     });
     expect(typeof res.body.requestId).toBe('string');
   });
+
+  it('GET /api/v1/health/ready returns 503 when DATABASE_URL is not configured', async () => {
+    const res = await request(app.getHttpServer()).get('/api/v1/health/ready').expect(503);
+    expect(res.body).toMatchObject({
+      statusCode: 503,
+      code: 'INTERNAL_ERROR',
+      message: 'Database is not ready',
+    });
+    expect(typeof res.body.requestId).toBe('string');
+  });
 });

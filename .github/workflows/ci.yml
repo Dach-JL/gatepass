@@ -31,6 +31,11 @@ jobs:
       - name: Build shared package
         run: npm run build --workspace=@gatepass/shared
 
+      - name: Validate & generate Prisma client
+        run: |
+          npm run prisma:validate --workspace=@gatepass/api
+          npm run prisma:generate --workspace=@gatepass/api
+
       - name: Lint
         run: npm run lint
 

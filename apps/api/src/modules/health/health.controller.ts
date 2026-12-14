@@ -1,9 +1,14 @@
-import { Controller, Get } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, HttpStatus } from '@nestjs/common';
+import { ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
+import { ErrorCode } from '@gatepass/shared';
+import { AppException } from '../../common/errors/app.exception';
+import { PrismaService } from '../../prisma/prisma.service';
 
 @ApiTags('health')
 @Controller('health')
 export class HealthController {
+  constructor(private readonly prisma: PrismaService) {}
+
   @Get()
   @ApiOperation({ summary: 'Service liveness check' })
   @ApiOkResponse({
@@ -21,6 +26,31 @@ export class HealthController {
     return {
       status: 'ok',
       service: 'gatepass-api',
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  @Get('ready')
+  @ApiOperation({ summary: 'Service & database readiness check' })
+  @ApiOkResponse({
+    description: 'API and PostgreSQL database are ready',
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'Database is not configured or unreachable',
+  })
+  async ready() {
+    const dbReady = await this.prisma.ping();
+    if (!dbReady) {
+      throw new AppException(
+        ErrorCode.INTERNAL_ERROR,
+        'Database is not ready',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+
+    return {
+      status: 'ready',
+      database: 'connected',
       timestamp: new Date().toISOString(),
     };
   }
