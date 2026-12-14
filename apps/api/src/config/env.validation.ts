@@ -3,6 +3,10 @@ export interface AppConfig {
   PORT: number;
   DATABASE_URL?: string;
   DIRECT_URL?: string;
+  JWT_ACCESS_SECRET: string;
+  JWT_REFRESH_SECRET: string;
+  JWT_ACCESS_TTL: string;
+  JWT_REFRESH_TTL: string;
   CORS_ORIGINS: string;
   PAYMENT_PROVIDER: string;
   STORAGE_PROVIDER: string;
@@ -28,8 +32,26 @@ export function validateEnv(config: Record<string, unknown>): AppConfig {
       ? config.DIRECT_URL.trim()
       : undefined;
 
-  if (nodeEnv === 'production' && !databaseUrl) {
-    throw new Error('DATABASE_URL is required in production');
+  const jwtAccessSecret =
+    typeof config.JWT_ACCESS_SECRET === 'string' && config.JWT_ACCESS_SECRET.trim().length > 0
+      ? config.JWT_ACCESS_SECRET.trim()
+      : undefined;
+
+  const jwtRefreshSecret =
+    typeof config.JWT_REFRESH_SECRET === 'string' && config.JWT_REFRESH_SECRET.trim().length > 0
+      ? config.JWT_REFRESH_SECRET.trim()
+      : undefined;
+
+  if (nodeEnv === 'production') {
+    if (!databaseUrl) {
+      throw new Error('DATABASE_URL is required in production');
+    }
+    if (!jwtAccessSecret || jwtAccessSecret.length < 32) {
+      throw new Error('JWT_ACCESS_SECRET (>= 32 chars) is required in production');
+    }
+    if (!jwtRefreshSecret || jwtRefreshSecret.length < 32) {
+      throw new Error('JWT_REFRESH_SECRET (>= 32 chars) is required in production');
+    }
   }
 
   return {
@@ -37,6 +59,10 @@ export function validateEnv(config: Record<string, unknown>): AppConfig {
     PORT: port,
     DATABASE_URL: databaseUrl,
     DIRECT_URL: directUrl,
+    JWT_ACCESS_SECRET: jwtAccessSecret ?? 'dev-only-jwt-access-secret-change-me-32chars',
+    JWT_REFRESH_SECRET: jwtRefreshSecret ?? 'dev-only-jwt-refresh-secret-change-me-32chars',
+    JWT_ACCESS_TTL: String(config.JWT_ACCESS_TTL ?? '15m'),
+    JWT_REFRESH_TTL: String(config.JWT_REFRESH_TTL ?? '7d'),
     CORS_ORIGINS: String(config.CORS_ORIGINS ?? 'http://localhost:8081'),
     PAYMENT_PROVIDER: String(config.PAYMENT_PROVIDER ?? 'manual'),
     STORAGE_PROVIDER: String(config.STORAGE_PROVIDER ?? 'cloudinary'),

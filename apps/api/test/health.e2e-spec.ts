@@ -54,4 +54,13 @@ describe('Health & Error Contract (e2e)', () => {
     });
     expect(typeof res.body.requestId).toBe('string');
   });
+
+  it('GET /api/v1/users/me rejects unauthenticated requests with 401 UNAUTHORIZED', async () => {
+    const res = await request(app.getHttpServer()).get('/api/v1/users/me').expect(401);
+    expect(res.body).toMatchObject({
+      statusCode: 401,
+      code: 'UNAUTHORIZED',
+    });
+    expect(typeof res.body.requestId).toBe('string');
+  });
 });

@@ -5,26 +5,30 @@ import {
   TicketTypeStatus,
   UserStatus,
 } from '@prisma/client';
-import { randomBytes, scryptSync } from 'crypto';
+import * as argon2 from 'argon2';
 
 const prisma = new PrismaClient();
 
-function hashDevPassword(plain: string): string {
-  const salt = randomBytes(16).toString('hex');
-  const derived = scryptSync(plain, salt, 64).toString('hex');
-  return `scrypt:${salt}:${derived}`;
+async function hashDevPassword(plain: string): Promise<string> {
+  return argon2.hash(plain, {
+    type: argon2.argon2id,
+    memoryCost: 19_456,
+    timeCost: 2,
+    parallelism: 1,
+  });
 }
 
 async function seed() {
   // Synthetic development accounts only — never use real personal data in seeds.
   const devPassword = process.env.SEED_DEFAULT_PASSWORD ?? 'GatePassDev123!';
+  const sharedDevHash = await hashDevPassword(devPassword);
 
   const admin = await prisma.user.upsert({
     where: { email: 'admin@gatepass.local' },
     update: {},
     create: {
       email: 'admin@gatepass.local',
-      passwordHash: hashDevPassword(devPassword),
+      passwordHash: sharedDevHash,
       displayName: 'Synthetic Admin',
       status: UserStatus.ACTIVE,
       emailVerifiedAt: new Date(),
@@ -39,7 +43,7 @@ async function seed() {
     update: {},
     create: {
       email: 'organizer@gatepass.local',
-      passwordHash: hashDevPassword(devPassword),
+      passwordHash: sharedDevHash,
       displayName: 'Addis Events Collective',
       status: UserStatus.ACTIVE,
       emailVerifiedAt: new Date(),
@@ -54,7 +58,7 @@ async function seed() {
     update: {},
     create: {
       email: 'staff@gatepass.local',
-      passwordHash: hashDevPassword(devPassword),
+      passwordHash: sharedDevHash,
       displayName: 'Gate Entry Staff',
       status: UserStatus.ACTIVE,
       emailVerifiedAt: new Date(),
@@ -69,7 +73,7 @@ async function seed() {
     update: {},
     create: {
       email: 'attendee@gatepass.local',
-      passwordHash: hashDevPassword(devPassword),
+      passwordHash: sharedDevHash,
       displayName: 'Sample Attendee',
       status: UserStatus.ACTIVE,
       emailVerifiedAt: new Date(),
