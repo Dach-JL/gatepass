@@ -1,0 +1,24 @@
+export enum ErrorCode {
+  VALIDATION_ERROR = 'VALIDATION_ERROR',
+  UNAUTHORIZED = 'UNAUTHORIZED',
+  FORBIDDEN = 'FORBIDDEN',
+  NOT_FOUND = 'NOT_FOUND',
+  CONFLICT = 'CONFLICT',
+  EVENT_NOT_ON_SALE = 'EVENT_NOT_ON_SALE',
+  SOLD_OUT = 'SOLD_OUT',
+  BOOKING_EXPIRED = 'BOOKING_EXPIRED',
+  PAYMENT_NOT_CONFIRMED = 'PAYMENT_NOT_CONFIRMED',
+  TICKET_INVALID = 'TICKET_INVALID',
+  TICKET_ALREADY_USED = 'TICKET_ALREADY_USED',
+  WRONG_EVENT = 'WRONG_EVENT',
+  RATE_LIMITED = 'RATE_LIMITED',
+  INTERNAL_ERROR = 'INTERNAL_ERROR',
+}
+
+export interface ApiErrorResponse {
+  statusCode: number;
+  code: ErrorCode | string;
+  message: string;
+  details?: unknown;
+  requestId: string;
+}
