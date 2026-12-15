@@ -10,6 +10,9 @@ export interface AppConfig {
   CORS_ORIGINS: string;
   PAYMENT_PROVIDER: string;
   STORAGE_PROVIDER: string;
+  STORAGE_CLOUD_NAME?: string;
+  STORAGE_API_KEY?: string;
+  STORAGE_API_SECRET?: string;
   NOTIFICATION_PROVIDER: string;
 }
 
@@ -66,6 +69,12 @@ export function validateEnv(config: Record<string, unknown>): AppConfig {
     CORS_ORIGINS: String(config.CORS_ORIGINS ?? 'http://localhost:8081'),
     PAYMENT_PROVIDER: String(config.PAYMENT_PROVIDER ?? 'manual'),
     STORAGE_PROVIDER: String(config.STORAGE_PROVIDER ?? 'cloudinary'),
+    STORAGE_CLOUD_NAME:
+      typeof config.STORAGE_CLOUD_NAME === 'string' ? config.STORAGE_CLOUD_NAME.trim() : undefined,
+    STORAGE_API_KEY:
+      typeof config.STORAGE_API_KEY === 'string' ? config.STORAGE_API_KEY.trim() : undefined,
+    STORAGE_API_SECRET:
+      typeof config.STORAGE_API_SECRET === 'string' ? config.STORAGE_API_SECRET.trim() : undefined,
     NOTIFICATION_PROVIDER: String(config.NOTIFICATION_PROVIDER ?? 'mock'),
   };
 }

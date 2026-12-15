@@ -4,7 +4,8 @@
   "private": true,
   "description": "GatePass — Mobile-first Event Ticketing & Entry Management System",
   "workspaces": [
-    "apps/*",
+    "backend",
+    "frontend",
     "packages/*"
   ],
   "engines": {
@@ -19,6 +20,7 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,json,md,yml,yaml}\" --ignore-path .gitignore",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,json,md,yml,yaml}\" --ignore-path .gitignore",
     "api:dev": "npm run start:dev --workspace=@gatepass/api",
+    "mobile:dev": "npm run dev --workspace=@gatepass/mobile",
     "mobile:start": "npm run start --workspace=@gatepass/mobile",
     "db:validate": "npm run prisma:validate --workspace=@gatepass/api",
     "db:generate": "npm run prisma:generate --workspace=@gatepass/api",

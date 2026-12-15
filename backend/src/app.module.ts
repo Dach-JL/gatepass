@@ -9,7 +9,9 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { validateEnv } from './config/env.validation';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { EventsModule } from './modules/events/events.module';
 import { HealthModule } from './modules/health/health.module';
+import { MediaModule } from './modules/media/media.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -34,6 +36,8 @@ import { PrismaModule } from './prisma/prisma.module';
     RolesModule,
     AuthModule,
     UsersModule,
+    MediaModule,
+    EventsModule,
     HealthModule,
   ],
   providers: [

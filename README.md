@@ -4,8 +4,8 @@ Mobile-first Event Ticketing & Entry Management System built with **React Native
 
 ## Monorepo Layout
 
-- `apps/api` — NestJS REST API (`/api/v1`, Swagger docs at `/docs`)
-- `apps/mobile` — React Native + Expo mobile client (Android-first)
+- `backend` — NestJS REST API (`/api/v1`, Swagger docs at `/docs`)
+- `frontend` — React Native + Expo mobile client (Android-first)
 - `packages/shared` — Shared TypeScript enums, error codes, and API contracts
 - `docs` — Architecture & operational documentation
 
@@ -19,8 +19,8 @@ npm install
 npm run build --workspace=@gatepass/shared
 
 # 3. Copy environment templates
-cp apps/api/.env.example apps/api/.env
-cp apps/mobile/.env.example apps/mobile/.env
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 
 # 4. Run API in development mode
 npm run api:dev
