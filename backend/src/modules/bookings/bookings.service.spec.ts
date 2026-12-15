@@ -3,7 +3,9 @@ import { EventStatus, TicketTypeStatus } from '@prisma/client';
 import { AuthenticatedUser } from '../../common/auth/authenticated-user.interface';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ResourcePolicyService } from '../roles/resource-policy.service';
+import { TicketsService } from '../tickets/tickets.service';
 import { BookingExpiryService } from './booking-expiry.service';
 import { BookingsService } from './bookings.service';
 
@@ -57,10 +59,19 @@ describe('BookingsService & BookingExpiryService', () => {
     policyService = { assertBookingOwnerOrAdmin: jest.fn().mockResolvedValue(undefined) };
     auditService = { log: jest.fn().mockResolvedValue(undefined) };
 
+    const ticketsService = {
+      issueTicketsForBookingTx: jest.fn().mockResolvedValue(['tkt_1']),
+    };
+    const notificationsService = {
+      notifyUser: jest.fn().mockResolvedValue(undefined),
+    };
+
     bookingsService = new BookingsService(
       prisma as unknown as PrismaService,
       policyService as unknown as ResourcePolicyService,
       auditService as unknown as AuditService,
+      ticketsService as unknown as TicketsService,
+      notificationsService as unknown as NotificationsService,
     );
 
     expiryService = new BookingExpiryService(

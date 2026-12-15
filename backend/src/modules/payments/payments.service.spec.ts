@@ -1,0 +1,150 @@
+import { ConfigService } from '@nestjs/config';
+import { BookingStatus, ErrorCode, Role, UserStatus } from '@gatepass/shared';
+import { createHmac } from 'crypto';
+import { AuthenticatedUser } from '../../common/auth/authenticated-user.interface';
+import { PrismaService } from '../../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { ResourcePolicyService } from '../roles/resource-policy.service';
+import { TicketsService } from '../tickets/tickets.service';
+import { ManualPaymentAdapter } from './manual-payment.adapter';
+import { PaymentsService } from './payments.service';
+
+describe('PaymentsService', () => {
+  const webhookSecret = 'test-webhook-secret-32-chars-minimum';
+  let service: PaymentsService;
+  let prisma: {
+    payment: { findUnique: jest.Mock; findFirst: jest.Mock; create: jest.Mock; update: jest.Mock };
+    booking: { findUnique: jest.Mock; updateMany: jest.Mock };
+    ticketType: { update: jest.Mock };
+    $transaction: jest.Mock;
+  };
+  let policyService: {
+    assertBookingOwnerOrAdmin: jest.Mock;
+    assertEventOwnerOrAdmin: jest.Mock;
+  };
+  let auditService: { log: jest.Mock };
+  let ticketsService: { issueTicketsForBookingTx: jest.Mock };
+  let notificationsService: { notifyUser: jest.Mock };
+
+  const organizer: AuthenticatedUser = {
+    id: 'org_1',
+    email: 'org@gatepass.local',
+    displayName: 'Organizer',
+    roles: [Role.ORGANIZER],
+    status: UserStatus.ACTIVE,
+  };
+
+  beforeEach(() => {
+    prisma = {
+      payment: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+      booking: { findUnique: jest.fn(), updateMany: jest.fn() },
+      ticketType: { update: jest.fn() },
+      $transaction: jest.fn((cb: (tx: unknown) => Promise<unknown>) => cb(prisma)),
+    };
+    policyService = {
+      assertBookingOwnerOrAdmin: jest.fn().mockResolvedValue(undefined),
+      assertEventOwnerOrAdmin: jest.fn().mockResolvedValue(undefined),
+    };
+    auditService = { log: jest.fn().mockResolvedValue(undefined) };
+    ticketsService = { issueTicketsForBookingTx: jest.fn().mockResolvedValue(['tkt_1', 'tkt_2']) };
+    notificationsService = { notifyUser: jest.fn().mockResolvedValue(undefined) };
+
+    const configService = {
+      get: jest.fn((key: string, fallback?: string) => {
+        if (key === 'PAYMENT_PROVIDER') return 'manual';
+        if (key === 'PAYMENT_WEBHOOK_SECRET') return webhookSecret;
+        return fallback;
+      }),
+    } as unknown as ConfigService;
+
+    const adapter = new ManualPaymentAdapter(configService);
+
+    service = new PaymentsService(
+      prisma as unknown as PrismaService,
+      policyService as unknown as ResourcePolicyService,
+      auditService as unknown as AuditService,
+      ticketsService as unknown as TicketsService,
+      notificationsService as unknown as NotificationsService,
+      adapter,
+    );
+  });
+
+  it('rejects forged webhook callbacks with UNAUTHORIZED without changing state', async () => {
+    const payload = {
+      eventId: 'evt_forged_1',
+      providerReference: 'MAN-GP-123456-ABCD',
+      bookingReference: 'GP-123456',
+      amountMinor: 50000,
+      currency: 'ETB',
+      status: 'SUCCEEDED' as const,
+    };
+
+    await expect(
+      service.handleWebhook('manual', payload, JSON.stringify(payload), 'forged-signature'),
+    ).rejects.toMatchObject({ code: ErrorCode.UNAUTHORIZED });
+
+    expect(prisma.booking.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('handles duplicate webhooks idempotently with zero duplicate tickets or inventory moves', async () => {
+    const payload = {
+      eventId: 'evt_dup_1',
+      providerReference: 'MAN-GP-123456-ABCD',
+      bookingReference: 'GP-123456',
+      amountMinor: 50000,
+      currency: 'ETB',
+      status: 'SUCCEEDED' as const,
+    };
+    const raw = JSON.stringify(payload);
+    const sig = createHmac('sha256', webhookSecret).update(raw).digest('hex');
+
+    prisma.payment.findFirst.mockResolvedValueOnce({ id: 'pay_1', status: 'SUCCEEDED' });
+
+    const result = await service.handleWebhook('manual', payload, raw, sig);
+    expect(result).toEqual({ received: true, duplicate: true, paymentId: 'pay_1' });
+    expect(prisma.ticketType.update).not.toHaveBeenCalled();
+    expect(ticketsService.issueTicketsForBookingTx).not.toHaveBeenCalled();
+  });
+
+  it('confirms manual payment, moves reserved->sold, issues tickets, and audits evidence', async () => {
+    prisma.payment.findUnique.mockResolvedValue({
+      id: 'pay_1',
+      bookingId: 'bkg_1',
+      booking: {
+        id: 'bkg_1',
+        eventId: 'evt_1',
+        attendeeId: 'att_1',
+        bookingReference: 'GP-7K4M2Q',
+        event: { id: 'evt_1', title: 'Addis Tech Summit' },
+        items: [{ ticketTypeId: 'tt_1', quantity: 2 }],
+      },
+    });
+    prisma.booking.updateMany.mockResolvedValue({ count: 1 });
+
+    const res = await service.confirmManualPayment(organizer, 'pay_1', {
+      evidenceReference: 'BANK-9988',
+      reason: 'Confirmed bank deposit',
+    });
+
+    expect(res.status).toBe(BookingStatus.CONFIRMED);
+    expect(res.issuedTicketCount).toBe(2);
+    expect(prisma.ticketType.update).toHaveBeenCalledWith({
+      where: { id: 'tt_1' },
+      data: {
+        quantityReserved: { decrement: 2 },
+        quantitySold: { increment: 2 },
+      },
+    });
+    expect(ticketsService.issueTicketsForBookingTx).toHaveBeenCalledTimes(1);
+    expect(auditService.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorUserId: 'org_1',
+        action: 'PAYMENT_MANUALLY_CONFIRMED',
+        metadata: expect.objectContaining({ evidenceReference: 'BANK-9988' }),
+      }),
+      expect.anything(),
+    );
+    expect(notificationsService.notifyUser).toHaveBeenCalledTimes(1);
+  });
+});

@@ -14,8 +14,11 @@ import { BookingsModule } from './modules/bookings/bookings.module';
 import { EventsModule } from './modules/events/events.module';
 import { HealthModule } from './modules/health/health.module';
 import { MediaModule } from './modules/media/media.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { PaymentsModule } from './modules/payments/payments.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { TicketTypesModule } from './modules/ticket-types/ticket-types.module';
+import { TicketsModule } from './modules/tickets/tickets.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -37,13 +40,16 @@ import { PrismaModule } from './prisma/prisma.module';
     ]),
     PrismaModule,
     AuditModule,
+    NotificationsModule,
     RolesModule,
     AuthModule,
     UsersModule,
     MediaModule,
     EventsModule,
     TicketTypesModule,
+    TicketsModule,
     BookingsModule,
+    PaymentsModule,
     HealthModule,
   ],
   providers: [

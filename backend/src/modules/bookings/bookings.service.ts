@@ -19,7 +19,9 @@ import type { AuthenticatedUser } from '../../common/auth/authenticated-user.int
 import { AppException } from '../../common/errors/app.exception';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ResourcePolicyService } from '../roles/resource-policy.service';
+import { TicketsService } from '../tickets/tickets.service';
 import { assertBookingTransition } from './booking-state-machine';
 import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
@@ -47,6 +49,8 @@ export class BookingsService {
     private readonly prisma: PrismaService,
     private readonly policyService: ResourcePolicyService,
     private readonly auditService: AuditService,
+    private readonly ticketsService: TicketsService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async createBooking(
@@ -238,6 +242,10 @@ export class BookingsService {
         },
       });
 
+      if (isFree) {
+        await this.ticketsService.issueTicketsForBookingTx(tx, booking.id);
+      }
+
       const payload: CreateBookingResponse = {
         bookingId: booking.id,
         bookingReference: booking.bookingReference,
@@ -282,6 +290,15 @@ export class BookingsService {
 
       return payload;
     });
+
+    if (isFree) {
+      await this.notificationsService.notifyUser({
+        userId: user.id,
+        type: 'BOOKING_CONFIRMED',
+        title: 'Free tickets issued',
+        body: `Your booking ${response.bookingReference} is confirmed. Your QR tickets are ready in My Tickets.`,
+      });
+    }
 
     return response;
   }

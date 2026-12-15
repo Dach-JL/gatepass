@@ -7,8 +7,10 @@ export interface AppConfig {
   JWT_REFRESH_SECRET: string;
   JWT_ACCESS_TTL: string;
   JWT_REFRESH_TTL: string;
+  TICKET_CREDENTIAL_SECRET: string;
   CORS_ORIGINS: string;
   PAYMENT_PROVIDER: string;
+  PAYMENT_WEBHOOK_SECRET?: string;
   STORAGE_PROVIDER: string;
   STORAGE_CLOUD_NAME?: string;
   STORAGE_API_KEY?: string;
@@ -45,6 +47,12 @@ export function validateEnv(config: Record<string, unknown>): AppConfig {
       ? config.JWT_REFRESH_SECRET.trim()
       : undefined;
 
+  const ticketCredentialSecret =
+    typeof config.TICKET_CREDENTIAL_SECRET === 'string' &&
+    config.TICKET_CREDENTIAL_SECRET.trim().length > 0
+      ? config.TICKET_CREDENTIAL_SECRET.trim()
+      : undefined;
+
   if (nodeEnv === 'production') {
     if (!databaseUrl) {
       throw new Error('DATABASE_URL is required in production');
@@ -54,6 +62,9 @@ export function validateEnv(config: Record<string, unknown>): AppConfig {
     }
     if (!jwtRefreshSecret || jwtRefreshSecret.length < 32) {
       throw new Error('JWT_REFRESH_SECRET (>= 32 chars) is required in production');
+    }
+    if (!ticketCredentialSecret || ticketCredentialSecret.length < 32) {
+      throw new Error('TICKET_CREDENTIAL_SECRET (>= 32 chars) is required in production');
     }
   }
 
@@ -66,8 +77,15 @@ export function validateEnv(config: Record<string, unknown>): AppConfig {
     JWT_REFRESH_SECRET: jwtRefreshSecret ?? 'dev-only-jwt-refresh-secret-change-me-32chars',
     JWT_ACCESS_TTL: String(config.JWT_ACCESS_TTL ?? '15m'),
     JWT_REFRESH_TTL: String(config.JWT_REFRESH_TTL ?? '7d'),
+    TICKET_CREDENTIAL_SECRET:
+      ticketCredentialSecret ?? 'dev-only-ticket-credential-secret-change-me-32',
     CORS_ORIGINS: String(config.CORS_ORIGINS ?? 'http://localhost:8081'),
     PAYMENT_PROVIDER: String(config.PAYMENT_PROVIDER ?? 'manual'),
+    PAYMENT_WEBHOOK_SECRET:
+      typeof config.PAYMENT_WEBHOOK_SECRET === 'string' &&
+      config.PAYMENT_WEBHOOK_SECRET.trim().length > 0
+        ? config.PAYMENT_WEBHOOK_SECRET.trim()
+        : undefined,
     STORAGE_PROVIDER: String(config.STORAGE_PROVIDER ?? 'cloudinary'),
     STORAGE_CLOUD_NAME:
       typeof config.STORAGE_CLOUD_NAME === 'string' ? config.STORAGE_CLOUD_NAME.trim() : undefined,
