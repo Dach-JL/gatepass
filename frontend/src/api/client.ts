@@ -16,10 +16,19 @@ export class ApiClientError extends Error {
   }
 }
 
+type TokenRefreshHandler = () => Promise<string | null>;
+
+let onUnauthorizedRefresh: TokenRefreshHandler | null = null;
+
+export function registerTokenRefreshHandler(handler: TokenRefreshHandler | null): void {
+  onUnauthorizedRefresh = handler;
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
-  accessToken?: string,
+  accessToken?: string | null,
+  retryOnUnauthorized = true,
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -30,10 +39,26 @@ export async function apiRequest<T>(
     headers.Authorization = `Bearer ${accessToken}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new ApiClientError(
+      0,
+      'NETWORK_ERROR',
+      `Unable to reach GatePass API (${API_BASE_URL}). Check your network and EXPO_PUBLIC_API_URL.`,
+    );
+  }
+
+  if (response.status === 401 && retryOnUnauthorized && accessToken && onUnauthorizedRefresh) {
+    const refreshedAccessToken = await onUnauthorizedRefresh();
+    if (refreshedAccessToken) {
+      return apiRequest<T>(path, options, refreshedAccessToken, false);
+    }
+  }
 
   if (!response.ok) {
     let errorBody: Partial<ApiErrorResponse> = {};
@@ -49,6 +74,10 @@ export async function apiRequest<T>(
       errorBody.requestId,
       errorBody.details,
     );
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   return (await response.json()) as T;
