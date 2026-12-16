@@ -259,3 +259,235 @@ export const notificationsApi = {
   markRead: (token: string, id: string) =>
     apiRequest<NotificationItem>(`/users/me/notifications/${id}/read`, { method: 'PATCH' }, token),
 };
+
+export interface OrganizerEventItem {
+  id: string;
+  title: string;
+  slug: string;
+  category: string;
+  venueName: string;
+  city: string;
+  startsAt: string;
+  endsAt: string;
+  timezone: string;
+  status: string;
+  capacity: number;
+  _count: {
+    ticketTypes: number;
+    bookings: number;
+    tickets: number;
+    checkIns: number;
+  };
+}
+
+export interface EventStaffAssignment {
+  id: string;
+  eventId: string;
+  userId: string;
+  assignedAt: string;
+  user: {
+    id: string;
+    email: string;
+    displayName: string;
+    status?: string;
+  };
+}
+
+export interface EventAnalyticsResponse {
+  event: {
+    id: string;
+    title: string;
+    status: string;
+    capacity: number;
+  };
+  inventory: {
+    totalAllocated: number;
+    totalReserved: number;
+    totalSold: number;
+    totalRemaining: number;
+  };
+  sales: {
+    confirmedRevenueMinor: number;
+    bookingsByStatus: Record<string, number>;
+  };
+  attendance: {
+    totalCheckIns: number;
+    ticketsByStatus: Record<string, number>;
+    attendanceRatePercent: number;
+  };
+  ticketTypes: Array<{
+    id: string;
+    name: string;
+    status: string;
+    currency: string;
+    priceMinor: number;
+    quantityTotal: number;
+    quantityReserved: number;
+    quantitySold: number;
+    quantityRemaining: number;
+    grossSoldMinor: number;
+  }>;
+}
+
+export interface StaffAssignedEvent {
+  id: string;
+  title: string;
+  venueName: string;
+  city: string;
+  startsAt: string;
+  endsAt: string;
+  timezone: string;
+  status: string;
+  capacity: number;
+  assignedAt: string;
+  _count: {
+    tickets: number;
+    checkIns: number;
+  };
+}
+
+export interface CheckInValidationResponse {
+  result: string;
+  checkInId: string;
+  checkedInAt: string;
+  ticket: {
+    id: string;
+    publicReference: string;
+    ticketTypeName: string;
+  };
+}
+
+export interface CheckInHistoryItem {
+  id: string;
+  checkedInAt: string;
+  result: string;
+  deviceReference: string | null;
+  ticket: {
+    id: string;
+    publicReference: string;
+    ticketType: { name: string };
+  };
+  staff: {
+    id: string;
+    displayName: string;
+  };
+}
+
+export const organizerApi = {
+  listMyEvents: (token: string) =>
+    apiRequest<PaginatedResponse<OrganizerEventItem>>('/organizer/events', {}, token),
+
+  createDraft: (
+    token: string,
+    payload: {
+      title: string;
+      description: string;
+      category: string;
+      venueName: string;
+      address: string;
+      city: string;
+      country: string;
+      startsAt: string;
+      endsAt: string;
+      timezone: string;
+      capacity: number;
+      posterUrl?: string;
+      cancellationPolicy?: string;
+    },
+  ) =>
+    apiRequest<OrganizerEventItem>(
+      '/organizer/events',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token,
+    ),
+
+  publishEvent: (token: string, eventId: string) =>
+    apiRequest<OrganizerEventItem>(
+      `/organizer/events/${eventId}/publish`,
+      { method: 'POST' },
+      token,
+    ),
+
+  cancelEvent: (token: string, eventId: string, reason: string) =>
+    apiRequest<OrganizerEventItem>(
+      `/organizer/events/${eventId}/cancel`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
+      token,
+    ),
+
+  createTicketType: (
+    token: string,
+    eventId: string,
+    payload: {
+      name: string;
+      description?: string;
+      priceMinor: number;
+      currency: string;
+      quantityTotal: number;
+    },
+  ) =>
+    apiRequest<unknown>(
+      `/organizer/events/${eventId}/ticket-types`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token,
+    ),
+
+  listStaff: (token: string, eventId: string) =>
+    apiRequest<EventStaffAssignment[]>(`/organizer/events/${eventId}/staff`, {}, token),
+
+  assignStaff: (token: string, eventId: string, email: string) =>
+    apiRequest<EventStaffAssignment>(
+      `/organizer/events/${eventId}/staff`,
+      { method: 'POST', body: JSON.stringify({ email }) },
+      token,
+    ),
+
+  revokeStaff: (token: string, eventId: string, userId: string) =>
+    apiRequest<{ revoked: boolean }>(
+      `/organizer/events/${eventId}/staff/${userId}`,
+      { method: 'DELETE' },
+      token,
+    ),
+
+  getAnalytics: (token: string, eventId: string) =>
+    apiRequest<EventAnalyticsResponse>(`/organizer/events/${eventId}/analytics`, {}, token),
+
+  manualConfirmPayment: (
+    token: string,
+    paymentId: string,
+    evidenceReference: string,
+    reason: string,
+  ) =>
+    apiRequest<{ bookingId: string; status: string; issuedTicketCount: number }>(
+      `/organizer/payments/${paymentId}/manual-confirm`,
+      { method: 'POST', body: JSON.stringify({ evidenceReference, reason }) },
+      token,
+    ),
+};
+
+export const staffApi = {
+  listAssignedEvents: (token: string) =>
+    apiRequest<StaffAssignedEvent[]>('/staff/events', {}, token),
+
+  validateCheckIn: (
+    token: string,
+    eventId: string,
+    credential: string,
+    deviceReference?: string,
+  ) =>
+    apiRequest<CheckInValidationResponse>(
+      `/staff/events/${eventId}/check-ins/validate`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ credential, deviceReference }),
+      },
+      token,
+    ),
+
+  listCheckIns: (token: string, eventId: string) =>
+    apiRequest<PaginatedResponse<CheckInHistoryItem>>(
+      `/staff/events/${eventId}/check-ins`,
+      {},
+      token,
+    ),
+};

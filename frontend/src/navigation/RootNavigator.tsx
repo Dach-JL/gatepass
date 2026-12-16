@@ -1,21 +1,30 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { EmptyState, LoadingState } from '../components/StateView';
+import type { OrganizerEventItem, StaffAssignedEvent } from '../api/endpoints';
+import { LoadingState } from '../components/StateView';
 import { useAuth } from '../context/AuthContext';
 import { AuthFlowScreen } from '../features/auth/AuthScreens';
 import { BookingsHistoryScreen } from '../features/bookings/BookingsHistoryScreen';
 import { BookingStatusScreen } from '../features/bookings/BookingStatusScreen';
+import { QrScannerScreen } from '../features/checkin/QrScannerScreen';
+import { ScanHistoryScreen } from '../features/checkin/ScanHistoryScreen';
 import { DiscoverScreen } from '../features/discovery/DiscoverScreen';
 import { EventDetailScreen } from '../features/events/EventDetailScreen';
 import { NotificationsScreen } from '../features/notifications/NotificationsScreen';
+import { CreateEventScreen } from '../features/organizer/CreateEventScreen';
+import { OrganizerEventManageScreen } from '../features/organizer/OrganizerEventManageScreen';
+import { OrganizerEventsScreen } from '../features/organizer/OrganizerEventsScreen';
 import { ProfileScreen } from '../features/profile/ProfileScreen';
+import { AssignedEventsScreen } from '../features/staff/AssignedEventsScreen';
 import { TicketDetailScreen } from '../features/tickets/TicketDetailScreen';
 import { TicketWalletScreen } from '../features/tickets/TicketWalletScreen';
 import { colors } from '../theme/colors';
 import { spacing } from '../theme/tokens';
 
 type AttendeeTab = 'discover' | 'tickets' | 'bookings' | 'profile';
+type OrganizerTab = 'orgEvents' | 'createEvent' | 'profile';
+type StaffTab = 'assignedEvents' | 'profile';
 
 type OverlayRoute =
   | { type: 'none' }
@@ -23,11 +32,16 @@ type OverlayRoute =
   | { type: 'eventDetail'; eventId: string }
   | { type: 'bookingStatus'; bookingId: string }
   | { type: 'ticketDetail'; ticketId: string }
-  | { type: 'notifications' };
+  | { type: 'notifications' }
+  | { type: 'orgManage'; event: OrganizerEventItem }
+  | { type: 'staffScanner'; event: StaffAssignedEvent }
+  | { type: 'staffHistory'; event: StaffAssignedEvent };
 
 export function RootNavigator() {
-  const { bootstrapping, activeWorkspace, switchWorkspace } = useAuth();
-  const [tab, setTab] = useState<AttendeeTab>('discover');
+  const { bootstrapping, activeWorkspace } = useAuth();
+  const [attendeeTab, setAttendeeTab] = useState<AttendeeTab>('discover');
+  const [organizerTab, setOrganizerTab] = useState<OrganizerTab>('orgEvents');
+  const [staffTab, setStaffTab] = useState<StaffTab>('assignedEvents');
   const [overlay, setOverlay] = useState<OverlayRoute>({ type: 'none' });
 
   if (bootstrapping) {
@@ -70,7 +84,7 @@ export function RootNavigator() {
           onBack={() => setOverlay({ type: 'none' })}
           onOpenTickets={() => {
             setOverlay({ type: 'none' });
-            setTab('tickets');
+            setAttendeeTab('tickets');
           }}
         />
       </SafeAreaView>
@@ -96,16 +110,138 @@ export function RootNavigator() {
     );
   }
 
-  // Organizer & Staff workspace screens are wired in Phase 9
-  if (activeWorkspace === 'ORGANIZER' || activeWorkspace === 'STAFF') {
+  if (overlay.type === 'orgManage') {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <EmptyState
-          title={`${activeWorkspace === 'ORGANIZER' ? 'Organizer' : 'Entry Staff'} Workspace`}
-          subtitle="Full Organizer dashboard and Staff Expo Camera QR Scanner are coming in Phase 9."
-          actionLabel="Switch to Attendee View"
-          onAction={() => switchWorkspace('ATTENDEE')}
+        <OrganizerEventManageScreen
+          event={overlay.event}
+          onBack={() => setOverlay({ type: 'none' })}
         />
+      </SafeAreaView>
+    );
+  }
+
+  if (overlay.type === 'staffScanner') {
+    return (
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.navy }]}>
+        <QrScannerScreen
+          event={overlay.event}
+          onBack={() => setOverlay({ type: 'none' })}
+        />
+      </SafeAreaView>
+    );
+  }
+
+  if (overlay.type === 'staffHistory') {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <ScanHistoryScreen
+          event={overlay.event}
+          onBack={() => setOverlay({ type: 'none' })}
+        />
+      </SafeAreaView>
+    );
+  }
+
+  if (activeWorkspace === 'ORGANIZER') {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+        <View style={styles.content}>
+          {organizerTab === 'orgEvents' ? (
+            <OrganizerEventsScreen
+              onSelectEvent={(event) => setOverlay({ type: 'orgManage', event })}
+              onCreateEvent={() => setOrganizerTab('createEvent')}
+            />
+          ) : null}
+          {organizerTab === 'createEvent' ? (
+            <CreateEventScreen
+              onCreated={(event) => {
+                setOrganizerTab('orgEvents');
+                setOverlay({ type: 'orgManage', event });
+              }}
+            />
+          ) : null}
+          {organizerTab === 'profile' ? (
+            <ProfileScreen
+              onOpenNotifications={() => setOverlay({ type: 'notifications' })}
+              onRequireAuth={() => setOverlay({ type: 'auth' })}
+            />
+          ) : null}
+        </View>
+        <SafeAreaView edges={['bottom']} style={styles.tabBarWrap}>
+          <View style={styles.tabBar}>
+            {(
+              [
+                { key: 'orgEvents', label: 'My Events' },
+                { key: 'createEvent', label: 'Create' },
+                { key: 'profile', label: 'Profile' },
+              ] as const
+            ).map((item) => {
+              const active = organizerTab === item.key;
+              return (
+                <Pressable
+                  key={item.key}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setOrganizerTab(item.key)}
+                  style={styles.tabItem}
+                >
+                  <View style={[styles.tabIndicator, active && styles.tabIndicatorActive]} />
+                  <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </SafeAreaView>
+      </SafeAreaView>
+    );
+  }
+
+  if (activeWorkspace === 'STAFF') {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+        <View style={styles.content}>
+          {staffTab === 'assignedEvents' ? (
+            <AssignedEventsScreen
+              onOpenScanner={(event) => setOverlay({ type: 'staffScanner', event })}
+              onOpenHistory={(event) => setOverlay({ type: 'staffHistory', event })}
+            />
+          ) : null}
+          {staffTab === 'profile' ? (
+            <ProfileScreen
+              onOpenNotifications={() => setOverlay({ type: 'notifications' })}
+              onRequireAuth={() => setOverlay({ type: 'auth' })}
+            />
+          ) : null}
+        </View>
+        <SafeAreaView edges={['bottom']} style={styles.tabBarWrap}>
+          <View style={styles.tabBar}>
+            {(
+              [
+                { key: 'assignedEvents', label: 'Assigned Events' },
+                { key: 'profile', label: 'Profile' },
+              ] as const
+            ).map((item) => {
+              const active = staffTab === item.key;
+              return (
+                <Pressable
+                  key={item.key}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setStaffTab(item.key)}
+                  style={styles.tabItem}
+                >
+                  <View style={[styles.tabIndicator, active && styles.tabIndicatorActive]} />
+                  <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </SafeAreaView>
       </SafeAreaView>
     );
   }
@@ -113,27 +249,27 @@ export function RootNavigator() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <View style={styles.content}>
-        {tab === 'discover' ? (
+        {attendeeTab === 'discover' ? (
           <DiscoverScreen
             onSelectEvent={(eventId) => setOverlay({ type: 'eventDetail', eventId })}
           />
         ) : null}
 
-        {tab === 'tickets' ? (
+        {attendeeTab === 'tickets' ? (
           <TicketWalletScreen
             onSelectTicket={(ticketId) => setOverlay({ type: 'ticketDetail', ticketId })}
             onRequireAuth={() => setOverlay({ type: 'auth' })}
           />
         ) : null}
 
-        {tab === 'bookings' ? (
+        {attendeeTab === 'bookings' ? (
           <BookingsHistoryScreen
             onSelectBooking={(bookingId) => setOverlay({ type: 'bookingStatus', bookingId })}
             onRequireAuth={() => setOverlay({ type: 'auth' })}
           />
         ) : null}
 
-        {tab === 'profile' ? (
+        {attendeeTab === 'profile' ? (
           <ProfileScreen
             onOpenNotifications={() => setOverlay({ type: 'notifications' })}
             onRequireAuth={() => setOverlay({ type: 'auth' })}
@@ -151,13 +287,13 @@ export function RootNavigator() {
               { key: 'profile', label: 'Profile' },
             ] as const
           ).map((item) => {
-            const active = tab === item.key;
+            const active = attendeeTab === item.key;
             return (
               <Pressable
                 key={item.key}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
-                onPress={() => setTab(item.key)}
+                onPress={() => setAttendeeTab(item.key)}
                 style={styles.tabItem}
               >
                 <View style={[styles.tabIndicator, active && styles.tabIndicatorActive]} />
