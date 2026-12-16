@@ -1,6 +1,7 @@
 import { BookingStatus } from '@gatepass/shared';
+import * as ImagePicker from 'expo-image-picker';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiClientError } from '../../api/client';
 import {
   bookingsApi,
@@ -9,6 +10,7 @@ import {
   type PaymentIntentResponse,
 } from '../../api/endpoints';
 import { Button } from '../../components/Button';
+import { Input } from '../../components/Input';
 import { ErrorState, LoadingState } from '../../components/StateView';
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
@@ -32,6 +34,12 @@ export function BookingStatusScreen({
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Manual proof upload fields
+  const [txRef, setTxRef] = useState('');
+  const [note, setNote] = useState('');
+  const [pickedImageDataUrl, setPickedImageDataUrl] = useState<string | null>(null);
 
   const loadBooking = useCallback(async () => {
     if (!accessToken) return;
@@ -40,6 +48,13 @@ export function BookingStatusScreen({
     try {
       const data = await bookingsApi.getById(accessToken, bookingId);
       setBooking(data);
+      const latestPayment = data.payments?.[0] ?? null;
+      if (latestPayment) {
+        setPaymentIntent(latestPayment);
+        if (latestPayment.metadataJson?.manualProof?.transactionReference) {
+          setTxRef(latestPayment.metadataJson.manualProof.transactionReference);
+        }
+      }
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Unable to load booking.');
     } finally {
@@ -55,11 +70,77 @@ export function BookingStatusScreen({
     if (!accessToken || !booking) return;
     setActionLoading(true);
     setError(null);
+    setFeedback(null);
     try {
       const res = await paymentsApi.initiate(accessToken, booking.id, `pay-${booking.id}`);
       setPaymentIntent(res);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not initiate payment.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handlePickScreenshot = async () => {
+    setError(null);
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setError('Photo library permission is required to attach your payment screenshot.');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: false,
+      quality: 0.4,
+      base64: true,
+    });
+
+    if (result.canceled || !result.assets?.[0]) {
+      return;
+    }
+
+    const asset = result.assets[0];
+    if (!asset.base64) {
+      setError('Could not read image data. Please choose another screenshot.');
+      return;
+    }
+
+    const mime =
+      asset.mimeType && /^image\/(jpeg|jpg|png|webp)$/i.test(asset.mimeType)
+        ? asset.mimeType.toLowerCase()
+        : 'image/jpeg';
+
+    const dataUrl = `data:${mime};base64,${asset.base64}`;
+    if (dataUrl.length > 2_000_000) {
+      setError('Selected screenshot is too large. Please crop or choose a smaller screenshot.');
+      return;
+    }
+
+    setPickedImageDataUrl(dataUrl);
+  };
+
+  const handleSubmitProof = async () => {
+    if (!accessToken || !paymentIntent) return;
+    if (!pickedImageDataUrl) {
+      setError('Please select your payment screenshot first.');
+      return;
+    }
+
+    setActionLoading(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const updated = await paymentsApi.submitProof(accessToken, paymentIntent.id, {
+        proofImageUrl: pickedImageDataUrl,
+        transactionReference: txRef.trim() || undefined,
+        note: note.trim() || undefined,
+      });
+      setPaymentIntent(updated);
+      setPickedImageDataUrl(null);
+      setFeedback('Payment screenshot submitted! The organizer will review and confirm your tickets.');
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not upload payment proof.');
     } finally {
       setActionLoading(false);
     }
@@ -87,6 +168,9 @@ export function BookingStatusScreen({
     return <ErrorState message={error ?? 'Booking not found'} onRetry={() => void loadBooking()} />;
   }
 
+  const submittedProof = paymentIntent?.metadataJson?.manualProof;
+  const rejectionInfo = paymentIntent?.metadataJson?.manualRejection;
+
   return (
     <View style={styles.container}>
       <View style={styles.navBar}>
@@ -98,6 +182,12 @@ export function BookingStatusScreen({
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
+        {feedback ? (
+          <View style={styles.successBanner}>
+            <Text style={styles.successText}>{feedback}</Text>
+          </View>
+        ) : null}
+
         {error ? (
           <View style={styles.errorBanner}>
             <Text style={styles.errorText}>{error}</Text>
@@ -121,6 +211,12 @@ export function BookingStatusScreen({
             </View>
           ) : null}
 
+          {booking.status === BookingStatus.PAYMENT_FAILED && rejectionInfo ? (
+            <View style={styles.errorBanner}>
+              <Text style={styles.errorText}>Payment rejected: {rejectionInfo.reason}</Text>
+            </View>
+          ) : null}
+
           <View style={styles.divider} />
           {booking.items.map((item) => (
             <View key={item.id} style={styles.lineItem}>
@@ -141,14 +237,74 @@ export function BookingStatusScreen({
           </View>
         </View>
 
-        {paymentIntent ? (
+        {booking.status === BookingStatus.PENDING_PAYMENT && paymentIntent ? (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Payment Instructions ({paymentIntent.provider})</Text>
-            <Text style={styles.meta}>Reference: {paymentIntent.providerReference}</Text>
+            <Text style={styles.sectionTitle}>1. Send Payment & Upload Screenshot</Text>
+            <Text style={styles.meta}>Payment Ref: {paymentIntent.providerReference}</Text>
             <Text style={styles.instructions}>
               {paymentIntent.metadataJson?.instructions ??
-                'Complete payment and wait for organizer confirmation.'}
+                'Transfer the total amount using the organizer manual channel and attach your screenshot below.'}
             </Text>
+
+            {submittedProof ? (
+              <View style={styles.proofBox}>
+                <StatusBadge label="RECEIPT SUBMITTED" tone="warning" />
+                {submittedProof.transactionReference ? (
+                  <Text style={styles.proofMeta}>
+                    Tx Ref: {submittedProof.transactionReference}
+                  </Text>
+                ) : null}
+                <Text style={styles.proofMeta}>
+                  Uploaded {formatEventDate(submittedProof.submittedAt)} — awaiting organizer verification.
+                </Text>
+                <Image
+                  source={{ uri: submittedProof.proofImageUrl }}
+                  style={styles.previewImage}
+                  resizeMode="contain"
+                />
+              </View>
+            ) : null}
+
+            <View style={styles.divider} />
+            <Text style={styles.subHeading}>
+              {submittedProof ? 'Replace Payment Screenshot' : 'Attach Payment Screenshot'}
+            </Text>
+
+            <Input
+              label="Transaction / Bank Reference (Optional)"
+              placeholder="e.g. FT26350ABCD or Telebirr ref"
+              value={txRef}
+              onChangeText={setTxRef}
+            />
+            <Input
+              label="Note to Organizer (Optional)"
+              placeholder="Paid from my account"
+              value={note}
+              onChangeText={setNote}
+            />
+
+            <Button
+              label={pickedImageDataUrl ? 'Change Screenshot' : 'Choose Payment Screenshot'}
+              variant="secondary"
+              onPress={() => void handlePickScreenshot()}
+            />
+
+            {pickedImageDataUrl ? (
+              <>
+                <Image
+                  source={{ uri: pickedImageDataUrl }}
+                  style={styles.previewImage}
+                  resizeMode="contain"
+                />
+                <Button
+                  label="Submit Payment Screenshot"
+                  onPress={() => void handleSubmitProof()}
+                  loading={actionLoading}
+                  style={styles.mtMd}
+                />
+              </>
+            ) : null}
+
             <Button
               label="Refresh Booking Status"
               variant="secondary"
@@ -166,7 +322,7 @@ export function BookingStatusScreen({
           <View style={styles.actions}>
             {!paymentIntent ? (
               <Button
-                label="Initiate Manual Payment"
+                label="Pay & Upload Screenshot"
                 onPress={() => void handleInitiatePayment()}
                 loading={actionLoading}
               />
@@ -229,15 +385,43 @@ const styles = StyleSheet.create({
   totalLabel: { fontSize: 16, fontWeight: '700', color: colors.navy },
   totalValue: { fontSize: 16, fontWeight: '800', color: colors.indigo },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
+  subHeading: { fontSize: 14, fontWeight: '700', color: colors.navy, marginBottom: spacing.sm },
   instructions: { fontSize: 13, color: colors.navy, lineHeight: 20, marginTop: spacing.sm },
+  proofBox: {
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  proofMeta: { fontSize: 12, color: colors.navy, marginTop: spacing.xs, fontWeight: '500' },
+  previewImage: {
+    width: '100%',
+    height: 220,
+    borderRadius: radii.md,
+    marginTop: spacing.md,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   actions: { gap: spacing.sm },
   mtMd: { marginTop: spacing.md },
+  successBanner: {
+    backgroundColor: '#ECFDF5',
+    padding: spacing.md,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  successText: { color: colors.teal, fontSize: 13, fontWeight: '600' },
   errorBanner: {
     backgroundColor: '#FEF2F2',
     padding: spacing.md,
     borderRadius: radii.sm,
     borderWidth: 1,
     borderColor: '#FECACA',
+    marginTop: spacing.sm,
   },
   errorText: { color: colors.red, fontSize: 13, fontWeight: '600' },
 });

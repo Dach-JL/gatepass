@@ -147,4 +147,91 @@ describe('PaymentsService', () => {
     );
     expect(notificationsService.notifyUser).toHaveBeenCalledTimes(1);
   });
+
+  it('stores attendee payment screenshot proof without marking payment as SUCCEEDED', async () => {
+    const attendee: AuthenticatedUser = {
+      id: 'att_1',
+      email: 'att@gatepass.local',
+      displayName: 'Attendee',
+      roles: [Role.ATTENDEE],
+      status: UserStatus.ACTIVE,
+    };
+
+    prisma.payment.findUnique.mockResolvedValue({
+      id: 'pay_1',
+      bookingId: 'bkg_1',
+      status: 'PENDING',
+      metadataJson: { instructions: 'Send via Telebirr' },
+      booking: {
+        id: 'bkg_1',
+        bookingReference: 'GP-123456',
+        status: 'PENDING_PAYMENT',
+        expiresAt: new Date(Date.now() + 60_000),
+        event: { id: 'evt_1', title: 'Addis Tech Summit', organizerId: 'org_1' },
+      },
+    });
+    prisma.payment.update.mockResolvedValue({ id: 'pay_1', status: 'PENDING' });
+
+    const res = await service.submitPaymentProof(attendee, 'pay_1', {
+      proofImageUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      transactionReference: 'FT26350XYZ',
+    });
+
+    expect(res.status).toBe('PENDING');
+    expect(prisma.payment.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          metadataJson: expect.objectContaining({
+            instructions: 'Send via Telebirr',
+            manualProof: expect.objectContaining({
+              submittedBy: 'att_1',
+              transactionReference: 'FT26350XYZ',
+            }),
+          }),
+        }),
+      }),
+    );
+    expect(notificationsService.notifyUser).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'org_1', type: 'PAYMENT_PROOF_SUBMITTED' }),
+    );
+  });
+
+  it('rejects non-image or insecure proof URLs with VALIDATION_ERROR', async () => {
+    await expect(
+      service.submitPaymentProof(organizer, 'pay_1', {
+        proofImageUrl: 'http://insecure.example.com/receipt.png',
+      }),
+    ).rejects.toMatchObject({ code: ErrorCode.VALIDATION_ERROR });
+  });
+
+  it('allows organizer to reject manual payment proof and release reserved inventory', async () => {
+    prisma.payment.findUnique.mockResolvedValue({
+      id: 'pay_1',
+      bookingId: 'bkg_1',
+      status: 'PENDING',
+      metadataJson: {},
+      booking: {
+        id: 'bkg_1',
+        eventId: 'evt_1',
+        attendeeId: 'att_1',
+        bookingReference: 'GP-7K4M2Q',
+        event: { id: 'evt_1', title: 'Addis Tech Summit' },
+        items: [{ ticketTypeId: 'tt_1', quantity: 2 }],
+      },
+    });
+    prisma.booking.updateMany.mockResolvedValue({ count: 1 });
+
+    const res = await service.rejectManualPayment(organizer, 'pay_1', {
+      reason: 'Screenshot amount does not match booking total',
+    });
+
+    expect(res.status).toBe('FAILED');
+    expect(prisma.ticketType.update).toHaveBeenCalledWith({
+      where: { id: 'tt_1' },
+      data: { quantityReserved: { decrement: 2 } },
+    });
+    expect(notificationsService.notifyUser).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'att_1', type: 'PAYMENT_REJECTED' }),
+    );
+  });
 });

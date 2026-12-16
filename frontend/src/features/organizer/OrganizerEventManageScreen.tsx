@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiClientError } from '../../api/client';
 import {
   organizerApi,
   type EventAnalyticsResponse,
   type EventStaffAssignment,
   type OrganizerEventItem,
+  type OrganizerEventPayment,
 } from '../../api/endpoints';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
@@ -13,9 +14,9 @@ import { LoadingState } from '../../components/StateView';
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { formatMoney, radii, spacing } from '../../theme/tokens';
+import { formatEventDate, formatMoney, radii, spacing } from '../../theme/tokens';
 
-type ManageTab = 'overview' | 'tickets' | 'staff' | 'analytics';
+type ManageTab = 'overview' | 'tickets' | 'payments' | 'staff' | 'analytics';
 
 interface OrganizerEventManageScreenProps {
   event: OrganizerEventItem;
@@ -36,6 +37,9 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
   const [ttCurrency, setTtCurrency] = useState('ETB');
   const [ttQty, setTtQty] = useState('100');
 
+  // Payments review queue
+  const [payments, setPayments] = useState<OrganizerEventPayment[]>([]);
+
   // Staff state
   const [staffList, setStaffList] = useState<EventStaffAssignment[]>([]);
   const [staffEmail, setStaffEmail] = useState('');
@@ -44,11 +48,24 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
   const [analytics, setAnalytics] = useState<EventAnalyticsResponse | null>(null);
   const [loadingTab, setLoadingTab] = useState(false);
 
-  // Cancel & Manual payment reconciliation
+  // Cancel & manual fallback
   const [cancelReason, setCancelReason] = useState('');
   const [paymentId, setPaymentId] = useState('');
   const [evidenceRef, setEvidenceRef] = useState('');
   const [confirmReason, setConfirmReason] = useState('Verified payment receipt');
+
+  const loadPayments = useCallback(async () => {
+    if (!accessToken) return;
+    setLoadingTab(true);
+    try {
+      const data = await organizerApi.listEventPayments(accessToken, event.id);
+      setPayments(data);
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Unable to load payments.');
+    } finally {
+      setLoadingTab(false);
+    }
+  }, [accessToken, event.id]);
 
   const loadStaff = useCallback(async () => {
     if (!accessToken) return;
@@ -79,9 +96,10 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
   useEffect(() => {
     setError(null);
     setFeedback(null);
+    if (subTab === 'payments') void loadPayments();
     if (subTab === 'staff') void loadStaff();
     if (subTab === 'analytics') void loadAnalytics();
-  }, [subTab, loadStaff, loadAnalytics]);
+  }, [subTab, loadPayments, loadStaff, loadAnalytics]);
 
   const handlePublish = async () => {
     if (!accessToken) return;
@@ -125,7 +143,13 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
     if (!accessToken) return;
     const priceMinor = Math.round(Number(ttPriceMajor) * 100);
     const quantityTotal = Number(ttQty);
-    if (!ttName.trim() || Number.isNaN(priceMinor) || priceMinor < 0 || !Number.isInteger(quantityTotal) || quantityTotal < 1) {
+    if (
+      !ttName.trim() ||
+      Number.isNaN(priceMinor) ||
+      priceMinor < 0 ||
+      !Number.isInteger(quantityTotal) ||
+      quantityTotal < 1
+    ) {
       setError('Enter valid ticket name, non-negative price, and positive quantity.');
       return;
     }
@@ -142,6 +166,53 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
       setFeedback(`Added ticket type "${ttName.trim()}".`);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not add ticket type.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleApproveQueuePayment = async (p: OrganizerEventPayment) => {
+    if (!accessToken) return;
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const evidence =
+        p.metadataJson?.manualProof?.transactionReference ||
+        p.providerReference ||
+        p.booking.bookingReference;
+      const res = await organizerApi.manualConfirmPayment(
+        accessToken,
+        p.id,
+        evidence,
+        'Verified attendee payment screenshot',
+      );
+      setFeedback(
+        `Approved ${p.booking.bookingReference}! Issued ${res.issuedTicketCount} QR ticket(s).`,
+      );
+      await loadPayments();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not approve payment.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRejectQueuePayment = async (p: OrganizerEventPayment) => {
+    if (!accessToken) return;
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await organizerApi.manualRejectPayment(
+        accessToken,
+        p.id,
+        'Payment receipt could not be verified by organizer',
+      );
+      setFeedback(`Rejected ${p.booking.bookingReference} and released reserved tickets.`);
+      await loadPayments();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not reject payment.');
     } finally {
       setBusy(false);
     }
@@ -215,8 +286,13 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
         <StatusBadge label={status} tone={getStatusTone(status)} />
       </View>
 
-      <View style={styles.tabRow}>
-        {(['overview', 'tickets', 'staff', 'analytics'] as const).map((t) => (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.tabScroll}
+        contentContainerStyle={styles.tabRow}
+      >
+        {(['overview', 'payments', 'tickets', 'staff', 'analytics'] as const).map((t) => (
           <Pressable
             key={t}
             onPress={() => setSubTab(t)}
@@ -227,7 +303,7 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
             </Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
 
       <ScrollView contentContainerStyle={styles.content}>
         {feedback ? (
@@ -271,9 +347,9 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
             </View>
 
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Manual Payment Confirmation</Text>
+              <Text style={styles.sectionTitle}>Direct Payment Confirmation (By ID)</Text>
               <Text style={styles.helper}>
-                Confirm a pending manual payment with audited evidence to issue QR tickets.
+                Use the Payments tab above to review uploaded screenshots in 1 tap, or confirm by ID below.
               </Text>
               <Input label="Payment ID" value={paymentId} onChangeText={setPaymentId} />
               <Input
@@ -290,6 +366,87 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
               />
             </View>
           </>
+        ) : null}
+
+        {subTab === 'payments' ? (
+          loadingTab ? (
+            <LoadingState message="Loading attendee payments & screenshots..." />
+          ) : (
+            <View style={{ gap: spacing.md }}>
+              <Button
+                label="Refresh Payments"
+                variant="secondary"
+                onPress={() => void loadPayments()}
+              />
+              {payments.length === 0 ? (
+                <View style={styles.card}>
+                  <Text style={styles.helper}>
+                    No payment attempts yet. When attendees book paid tickets and upload screenshots, they appear here.
+                  </Text>
+                </View>
+              ) : (
+                payments.map((p) => {
+                  const proof = p.metadataJson?.manualProof;
+                  return (
+                    <View key={p.id} style={styles.card}>
+                      <View style={styles.rowBetween}>
+                        <Text style={styles.ref}>{p.booking.bookingReference}</Text>
+                        <StatusBadge label={p.status} tone={getStatusTone(p.status)} />
+                      </View>
+                      <Text style={styles.staffName}>
+                        {p.booking.attendee.displayName} · {formatMoney(p.amountMinor, p.currency)}
+                      </Text>
+                      <Text style={styles.helper}>{p.booking.attendee.email}</Text>
+                      {p.providerReference ? (
+                        <Text style={styles.helper}>Ref: {p.providerReference}</Text>
+                      ) : null}
+
+                      {proof ? (
+                        <View style={styles.proofBox}>
+                          <StatusBadge label="SCREENSHOT ATTACHED" tone="info" />
+                          {proof.transactionReference ? (
+                            <Text style={styles.proofText}>
+                              Tx Ref: {proof.transactionReference}
+                            </Text>
+                          ) : null}
+                          {proof.note ? (
+                            <Text style={styles.proofText}>Note: {proof.note}</Text>
+                          ) : null}
+                          <Text style={styles.helper}>
+                            Submitted {formatEventDate(proof.submittedAt)}
+                          </Text>
+                          <Image
+                            source={{ uri: proof.proofImageUrl }}
+                            style={styles.proofImage}
+                            resizeMode="contain"
+                          />
+                        </View>
+                      ) : (
+                        <Text style={styles.helper}>No screenshot uploaded yet.</Text>
+                      )}
+
+                      {p.status === 'PENDING' ? (
+                        <View style={styles.reviewActions}>
+                          <Button
+                            label="Approve & Issue Tickets"
+                            onPress={() => void handleApproveQueuePayment(p)}
+                            loading={busy}
+                            style={{ flex: 1 }}
+                          />
+                          <Button
+                            label="Reject"
+                            variant="danger"
+                            onPress={() => void handleRejectQueuePayment(p)}
+                            loading={busy}
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })
+              )}
+            </View>
+          )
         ) : null}
 
         {subTab === 'tickets' ? (
@@ -425,13 +582,17 @@ const styles = StyleSheet.create({
   backBtn: { paddingVertical: 4 },
   backText: { fontSize: 15, fontWeight: '600', color: colors.indigo },
   navTitle: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.navy },
-  tabRow: {
-    flexDirection: 'row',
+  tabScroll: {
+    flexGrow: 0,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderColor: colors.border,
   },
-  subTab: { flex: 1, paddingVertical: spacing.md, alignItems: 'center' },
+  tabRow: {
+    flexDirection: 'row',
+    paddingHorizontal: spacing.sm,
+  },
+  subTab: { paddingHorizontal: spacing.md, paddingVertical: spacing.md, alignItems: 'center' },
   subTabActive: { borderBottomWidth: 2, borderColor: colors.indigo },
   subTabText: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
   subTabTextActive: { color: colors.indigo, fontWeight: '700' },
@@ -443,8 +604,37 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.xs,
+  },
+  ref: { fontSize: 14, fontWeight: '800', color: colors.indigo },
   sectionTitle: { fontSize: 16, fontWeight: '700', color: colors.navy, marginBottom: spacing.sm },
   helper: { fontSize: 12, color: colors.textMuted, marginBottom: spacing.sm },
+  proofBox: {
+    marginTop: spacing.sm,
+    marginBottom: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  proofText: { fontSize: 13, fontWeight: '600', color: colors.navy, marginTop: spacing.xs },
+  proofImage: {
+    width: '100%',
+    height: 240,
+    borderRadius: radii.md,
+    marginTop: spacing.sm,
+    backgroundColor: '#F1F5F9',
+  },
+  reviewActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
   successBanner: {
     backgroundColor: '#ECFDF5',
     padding: spacing.md,

@@ -329,6 +329,21 @@ export class BookingsService {
             },
           },
         },
+        payments: {
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          select: {
+            id: true,
+            provider: true,
+            providerReference: true,
+            amountMinor: true,
+            currency: true,
+            status: true,
+            verifiedAt: true,
+            metadataJson: true,
+            createdAt: true,
+          },
+        },
       },
     });
 

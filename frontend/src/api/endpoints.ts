@@ -66,6 +66,44 @@ export interface CreateBookingResponse {
   confirmedAt: string | null;
 }
 
+export interface ManualProofMetadata {
+  submittedBy: string;
+  submittedAt: string;
+  transactionReference: string | null;
+  note: string | null;
+  proofImageUrl: string;
+}
+
+export interface PaymentMetadata {
+  instructions?: string;
+  checkoutUrl?: string;
+  manualProof?: ManualProofMetadata;
+  manualReconciliation?: {
+    confirmedBy: string;
+    evidenceReference: string;
+    reason: string;
+    verifiedAt: string;
+  };
+  manualRejection?: {
+    rejectedBy: string;
+    reason: string;
+    rejectedAt: string;
+  };
+}
+
+export interface PaymentIntentResponse {
+  id: string;
+  bookingId: string;
+  provider: string;
+  providerReference: string | null;
+  amountMinor: number;
+  currency: string;
+  status: string;
+  verifiedAt?: string | null;
+  createdAt?: string;
+  metadataJson?: PaymentMetadata | null;
+}
+
 export interface BookingDetail {
   id: string;
   bookingReference: string;
@@ -77,6 +115,7 @@ export interface BookingDetail {
   expiresAt: string | null;
   confirmedAt: string | null;
   cancelledAt: string | null;
+  cancelReason?: string | null;
   createdAt: string;
   event: {
     id: string;
@@ -94,17 +133,7 @@ export interface BookingDetail {
     lineTotalMinor: number;
     ticketType?: { id: string; name: string; currency: string };
   }>;
-}
-
-export interface PaymentIntentResponse {
-  id: string;
-  bookingId: string;
-  provider: string;
-  providerReference: string | null;
-  amountMinor: number;
-  currency: string;
-  status: string;
-  metadataJson?: { instructions?: string; checkoutUrl?: string } | null;
+  payments?: PaymentIntentResponse[];
 }
 
 export interface AttendeeTicketSummary {
@@ -244,6 +273,23 @@ export const paymentsApi = {
       },
       token,
     ),
+  submitProof: (
+    token: string,
+    paymentId: string,
+    payload: {
+      proofImageUrl: string;
+      transactionReference?: string;
+      note?: string;
+    },
+  ) =>
+    apiRequest<PaymentIntentResponse>(
+      `/payments/${paymentId}/proof`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      token,
+    ),
 };
 
 export const ticketsApi = {
@@ -373,6 +419,24 @@ export interface CheckInHistoryItem {
   };
 }
 
+export interface OrganizerEventPayment extends PaymentIntentResponse {
+  booking: {
+    id: string;
+    bookingReference: string;
+    status: BookingStatus;
+    totalMinor: number;
+    currency: string;
+    expiresAt: string | null;
+    createdAt: string;
+    attendee: {
+      id: string;
+      displayName: string;
+      email: string;
+      phone: string | null;
+    };
+  };
+}
+
 export const organizerApi = {
   listMyEvents: (token: string) =>
     apiRequest<PaginatedResponse<OrganizerEventItem>>('/organizer/events', {}, token),
@@ -452,6 +516,9 @@ export const organizerApi = {
   getAnalytics: (token: string, eventId: string) =>
     apiRequest<EventAnalyticsResponse>(`/organizer/events/${eventId}/analytics`, {}, token),
 
+  listEventPayments: (token: string, eventId: string) =>
+    apiRequest<OrganizerEventPayment[]>(`/organizer/events/${eventId}/payments`, {}, token),
+
   manualConfirmPayment: (
     token: string,
     paymentId: string,
@@ -461,6 +528,13 @@ export const organizerApi = {
     apiRequest<{ bookingId: string; status: string; issuedTicketCount: number }>(
       `/organizer/payments/${paymentId}/manual-confirm`,
       { method: 'POST', body: JSON.stringify({ evidenceReference, reason }) },
+      token,
+    ),
+
+  manualRejectPayment: (token: string, paymentId: string, reason: string) =>
+    apiRequest<{ paymentId: string; bookingId: string; status: string; reason: string }>(
+      `/organizer/payments/${paymentId}/manual-reject`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
       token,
     ),
 };

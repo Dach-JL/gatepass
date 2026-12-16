@@ -10,8 +10,13 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { ResourcePolicyService } from '../roles/resource-policy.service';
 import { TicketsService } from '../tickets/tickets.service';
 import { ManualConfirmPaymentDto } from './dto/manual-confirm-payment.dto';
+import { ManualRejectPaymentDto } from './dto/manual-reject-payment.dto';
 import { PaymentWebhookDto } from './dto/payment-webhook.dto';
+import { SubmitPaymentProofDto } from './dto/submit-payment-proof.dto';
 import { PAYMENT_ADAPTER, type PaymentAdapter } from './payment-adapter.interface';
+
+const MAX_PROOF_DATA_URL_BYTES = 2_100_000;
+const PROOF_DATA_URL_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
 
 @Injectable()
 export class PaymentsService {
@@ -109,6 +114,140 @@ export class PaymentsService {
   }
 
   /**
+   * Allows the booking owner to attach a payment transfer screenshot and reference for manual verification.
+   * Never marks payment as SUCCEEDED; organizer/admin verification is still required.
+   */
+  async submitPaymentProof(
+    user: AuthenticatedUser,
+    paymentId: string,
+    dto: SubmitPaymentProofDto,
+  ) {
+    const proofImageUrl = dto.proofImageUrl.trim();
+    this.assertValidProofImage(proofImageUrl);
+
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+      include: {
+        booking: {
+          include: {
+            event: { select: { id: true, title: true, organizerId: true } },
+          },
+        },
+      },
+    });
+
+    if (!payment) {
+      throw new AppException(ErrorCode.NOT_FOUND, 'Payment not found', HttpStatus.NOT_FOUND);
+    }
+
+    await this.policyService.assertBookingOwnerOrAdmin(user, payment.bookingId);
+
+    if (
+      payment.status !== PaymentStatus.PENDING ||
+      payment.booking.status !== PrismaBookingStatus.PENDING_PAYMENT
+    ) {
+      throw new AppException(
+        ErrorCode.CONFLICT,
+        `Cannot attach payment proof when booking is ${payment.booking.status} and payment is ${payment.status}`,
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    if (payment.booking.expiresAt && payment.booking.expiresAt <= new Date()) {
+      throw new AppException(
+        ErrorCode.BOOKING_EXPIRED,
+        'Booking reservation has expired',
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    const now = new Date();
+    const existingMeta = this.asJsonObject(payment.metadataJson);
+    const txRef = dto.transactionReference?.trim() || null;
+    const note = dto.note?.trim() || null;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          metadataJson: {
+            ...existingMeta,
+            manualProof: {
+              submittedBy: user.id,
+              submittedAt: now.toISOString(),
+              transactionReference: txRef,
+              note,
+              proofImageUrl,
+            },
+          },
+        },
+      });
+
+      await this.auditService.log(
+        {
+          actorUserId: user.id,
+          action: 'PAYMENT_PROOF_SUBMITTED',
+          entityType: 'Payment',
+          entityId: payment.id,
+          metadata: {
+            bookingId: payment.bookingId,
+            bookingReference: payment.booking.bookingReference,
+            transactionReference: txRef,
+          },
+        },
+        tx,
+      );
+
+      return saved;
+    });
+
+    await this.notificationsService.notifyUser({
+      userId: payment.booking.event.organizerId,
+      type: 'PAYMENT_PROOF_SUBMITTED',
+      title: 'Payment screenshot uploaded',
+      body: `Attendee submitted a payment receipt for ${payment.booking.event.title} (${payment.booking.bookingReference}). Review and approve in Organizer Hub.`,
+    });
+
+    return updated;
+  }
+
+  /**
+   * Lists payment attempts (with submitted proof screenshots) for an organizer-owned event.
+   */
+  async listEventPayments(user: AuthenticatedUser, eventId: string) {
+    await this.policyService.assertEventOwnerOrAdmin(user, eventId);
+
+    return this.prisma.payment.findMany({
+      where: {
+        booking: { eventId },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: {
+        booking: {
+          select: {
+            id: true,
+            bookingReference: true,
+            status: true,
+            totalMinor: true,
+            currency: true,
+            expiresAt: true,
+            createdAt: true,
+            attendee: {
+              select: {
+                id: true,
+                displayName: true,
+                email: true,
+                phone: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  /**
    * Authorized manual reconciliation for MVP (organizers for owned events or platform admins).
    * Records actor, evidenceReference, timestamp, and reason in AuditLog.
    */
@@ -136,6 +275,8 @@ export class PaymentsService {
     await this.policyService.assertEventOwnerOrAdmin(actor, payment.booking.eventId);
 
     const now = new Date();
+    const existingMeta = this.asJsonObject(payment.metadataJson);
+
     const confirmed = await this.confirmPaymentAndIssueTickets({
       paymentId: payment.id,
       bookingId: payment.bookingId,
@@ -157,6 +298,7 @@ export class PaymentsService {
         status: PaymentStatus.SUCCEEDED,
         verifiedAt: now,
         metadataJson: {
+          ...existingMeta,
           manualReconciliation: {
             confirmedBy: actor.id,
             evidenceReference: dto.evidenceReference.trim(),
@@ -168,6 +310,102 @@ export class PaymentsService {
     });
 
     return confirmed;
+  }
+
+  /**
+   * Authorized manual rejection: marks payment FAILED, fails the pending booking,
+   * and releases reserved ticket inventory exactly once.
+   */
+  async rejectManualPayment(
+    actor: AuthenticatedUser,
+    paymentId: string,
+    dto: ManualRejectPaymentDto,
+  ) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+      include: {
+        booking: {
+          include: {
+            event: { select: { id: true, title: true } },
+            items: true,
+          },
+        },
+      },
+    });
+
+    if (!payment) {
+      throw new AppException(ErrorCode.NOT_FOUND, 'Payment not found', HttpStatus.NOT_FOUND);
+    }
+
+    await this.policyService.assertEventOwnerOrAdmin(actor, payment.booking.eventId);
+
+    if (payment.status !== PaymentStatus.PENDING) {
+      throw new AppException(
+        ErrorCode.CONFLICT,
+        `Cannot reject payment in ${payment.status} state`,
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    const now = new Date();
+    const reason = dto.reason.trim();
+    const existingMeta = this.asJsonObject(payment.metadataJson);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: PaymentStatus.FAILED,
+          metadataJson: {
+            ...existingMeta,
+            manualRejection: {
+              rejectedBy: actor.id,
+              reason,
+              rejectedAt: now.toISOString(),
+            },
+          },
+        },
+      });
+
+      const updated = await tx.booking.updateMany({
+        where: { id: payment.bookingId, status: PrismaBookingStatus.PENDING_PAYMENT },
+        data: { status: PrismaBookingStatus.PAYMENT_FAILED, cancelReason: reason },
+      });
+
+      if (updated.count === 1) {
+        for (const item of payment.booking.items) {
+          await tx.ticketType.update({
+            where: { id: item.ticketTypeId },
+            data: { quantityReserved: { decrement: item.quantity } },
+          });
+        }
+
+        await this.auditService.log(
+          {
+            actorUserId: actor.id,
+            action: 'PAYMENT_MANUALLY_REJECTED',
+            entityType: 'Booking',
+            entityId: payment.bookingId,
+            metadata: { paymentId: payment.id, reason },
+          },
+          tx,
+        );
+      }
+    });
+
+    await this.notificationsService.notifyUser({
+      userId: payment.booking.attendeeId,
+      type: 'PAYMENT_REJECTED',
+      title: 'Payment receipt rejected',
+      body: `Your payment proof for ${payment.booking.event.title} (${payment.booking.bookingReference}) was rejected: ${reason}`,
+    });
+
+    return {
+      paymentId: payment.id,
+      bookingId: payment.bookingId,
+      status: PaymentStatus.FAILED,
+      reason,
+    };
   }
 
   /**
@@ -318,6 +556,51 @@ export class PaymentsService {
     });
 
     return { received: true, duplicate: false, paymentId: payment.id };
+  }
+
+  private assertValidProofImage(proofImageUrl: string): void {
+    if (proofImageUrl.startsWith('data:')) {
+      if (proofImageUrl.length > MAX_PROOF_DATA_URL_BYTES) {
+        throw new AppException(
+          ErrorCode.VALIDATION_ERROR,
+          'Payment screenshot exceeds maximum allowed size (2 MB)',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      if (!PROOF_DATA_URL_REGEX.test(proofImageUrl)) {
+        throw new AppException(
+          ErrorCode.VALIDATION_ERROR,
+          'Payment screenshot must be a valid base64 JPEG, PNG, or WEBP image',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      return;
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(proofImageUrl);
+    } catch {
+      throw new AppException(
+        ErrorCode.VALIDATION_ERROR,
+        'Invalid payment screenshot URL or image data',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (parsed.protocol !== 'https:') {
+      throw new AppException(
+        ErrorCode.VALIDATION_ERROR,
+        'External proof image URL must use HTTPS',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+  }
+
+  private asJsonObject(value: Prisma.JsonValue | null): Record<string, Prisma.InputJsonValue> {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return { ...(value as Record<string, Prisma.InputJsonValue>) };
+    }
+    return {};
   }
 
   private async confirmPaymentAndIssueTickets(params: {

@@ -19,6 +19,12 @@
           "cameraPermission": "Allow GatePass to use the camera to scan event ticket QR codes."
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow GatePass to select payment receipt screenshots."
+        }
+      ],
       "expo-secure-store"
     ]
   }
