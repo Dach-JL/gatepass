@@ -15,6 +15,26 @@ jobs:
   verify:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gatepass_test
+          POSTGRES_PASSWORD: gatepass_test_password
+          POSTGRES_DB: gatepass_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://gatepass_test:gatepass_test_password@localhost:5433/gatepass_test?schema=public
+      DIRECT_URL: postgresql://gatepass_test:gatepass_test_password@localhost:5433/gatepass_test?schema=public
+      TEST_DATABASE_URL: postgresql://gatepass_test:gatepass_test_password@localhost:5433/gatepass_test?schema=public
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,6 +56,9 @@ jobs:
           npm run prisma:validate --workspace=@gatepass/api
           npm run prisma:generate --workspace=@gatepass/api
 
+      - name: Apply Prisma migrations to test PostgreSQL
+        run: npm run prisma:migrate:deploy --workspace=@gatepass/api
+
       - name: Lint
         run: npm run lint
 
@@ -45,7 +68,7 @@ jobs:
       - name: Run unit tests
         run: npm run test
 
-      - name: Run API e2e tests
+      - name: Run API integration & concurrency E2E tests
         run: npm run test:e2e --workspace=@gatepass/api
 
       - name: Build API
