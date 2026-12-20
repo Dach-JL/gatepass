@@ -320,6 +320,9 @@ export class BookingsService {
             venueName: true,
             city: true,
             status: true,
+            paymentChannel: true,
+            paymentAccountName: true,
+            paymentAccountNumber: true,
           },
         },
         items: {
@@ -351,7 +354,21 @@ export class BookingsService {
       throw new AppException(ErrorCode.NOT_FOUND, 'Booking not found', HttpStatus.NOT_FOUND);
     }
 
-    return booking;
+    return {
+      ...booking,
+      event: {
+        ...booking.event,
+        paymentChannel:
+          booking.event.paymentChannel ??
+          (process.env.MANUAL_PAYMENT_CHANNEL || 'Commercial Bank of Ethiopia (CBE) / Telebirr'),
+        paymentAccountName:
+          booking.event.paymentAccountName ??
+          (process.env.MANUAL_PAYMENT_ACCOUNT_NAME || 'GatePass Events'),
+        paymentAccountNumber:
+          booking.event.paymentAccountNumber ??
+          (process.env.MANUAL_PAYMENT_ACCOUNT_NUMBER || '1000123456789'),
+      },
+    };
   }
 
   async listMyBookings(

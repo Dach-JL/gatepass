@@ -11,6 +11,9 @@ export interface AppConfig {
   CORS_ORIGINS: string;
   PAYMENT_PROVIDER: string;
   PAYMENT_WEBHOOK_SECRET?: string;
+  MANUAL_PAYMENT_CHANNEL: string;
+  MANUAL_PAYMENT_ACCOUNT_NAME: string;
+  MANUAL_PAYMENT_ACCOUNT_NUMBER: string;
   STORAGE_PROVIDER: string;
   STORAGE_CLOUD_NAME?: string;
   STORAGE_API_KEY?: string;
@@ -86,6 +89,15 @@ export function validateEnv(config: Record<string, unknown>): AppConfig {
       config.PAYMENT_WEBHOOK_SECRET.trim().length > 0
         ? config.PAYMENT_WEBHOOK_SECRET.trim()
         : undefined,
+    MANUAL_PAYMENT_CHANNEL: String(
+      config.MANUAL_PAYMENT_CHANNEL ?? 'Commercial Bank of Ethiopia (CBE) / Telebirr',
+    ),
+    MANUAL_PAYMENT_ACCOUNT_NAME: String(
+      config.MANUAL_PAYMENT_ACCOUNT_NAME ?? 'GatePass Events Escrow',
+    ),
+    MANUAL_PAYMENT_ACCOUNT_NUMBER: String(
+      config.MANUAL_PAYMENT_ACCOUNT_NUMBER ?? '1000123456789',
+    ),
     STORAGE_PROVIDER: String(config.STORAGE_PROVIDER ?? 'cloudinary'),
     STORAGE_CLOUD_NAME:
       typeof config.STORAGE_CLOUD_NAME === 'string' ? config.STORAGE_CLOUD_NAME.trim() : undefined,

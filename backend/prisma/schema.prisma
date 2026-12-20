@@ -166,10 +166,13 @@ model Event {
   endsAt             DateTime    @map("ends_at")
   timezone           String
   status             EventStatus @default(DRAFT)
-  capacity           Int
-  posterUrl          String?     @map("poster_url")
-  cancellationPolicy String?     @map("cancellation_policy")
-  cancelReason       String?     @map("cancel_reason")
+  capacity             Int
+  posterUrl            String?     @map("poster_url")
+  cancellationPolicy   String?     @map("cancellation_policy")
+  paymentChannel       String?     @map("payment_channel")
+  paymentAccountName   String?     @map("payment_account_name")
+  paymentAccountNumber String?     @map("payment_account_number")
+  cancelReason         String?     @map("cancel_reason")
   publishedAt        DateTime?   @map("published_at")
   cancelledAt        DateTime?   @map("cancelled_at")
   createdAt          DateTime    @default(now()) @map("created_at")

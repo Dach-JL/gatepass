@@ -54,6 +54,15 @@ export class PaymentsService {
 
     const booking = await this.prisma.booking.findUnique({
       where: { id: bookingId },
+      include: {
+        event: {
+          select: {
+            paymentChannel: true,
+            paymentAccountName: true,
+            paymentAccountNumber: true,
+          },
+        },
+      },
     });
 
     if (!booking) {
@@ -81,6 +90,11 @@ export class PaymentsService {
       bookingReference: booking.bookingReference,
       amountMinor: booking.totalMinor,
       currency: booking.currency,
+      eventPayout: {
+        channel: booking.event.paymentChannel,
+        accountName: booking.event.paymentAccountName,
+        accountNumber: booking.event.paymentAccountNumber,
+      },
     });
 
     return this.prisma.payment.create({
@@ -95,6 +109,15 @@ export class PaymentsService {
         metadataJson: {
           ...(initiated.instructions ? { instructions: initiated.instructions } : {}),
           ...(initiated.checkoutUrl ? { checkoutUrl: initiated.checkoutUrl } : {}),
+          ...(initiated.paymentAccount
+            ? {
+                paymentAccount: {
+                  channel: initiated.paymentAccount.channel,
+                  accountName: initiated.paymentAccount.accountName,
+                  accountNumber: initiated.paymentAccount.accountNumber,
+                },
+              }
+            : {}),
         },
       },
     });

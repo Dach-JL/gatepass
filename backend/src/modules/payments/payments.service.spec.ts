@@ -234,4 +234,40 @@ describe('PaymentsService', () => {
       expect.objectContaining({ userId: 'att_1', type: 'PAYMENT_REJECTED' }),
     );
   });
+
+  it('embeds event payout account details when initiating a manual payment', async () => {
+    const attendee: AuthenticatedUser = {
+      id: 'att_1',
+      email: 'att@gatepass.local',
+      displayName: 'Attendee',
+      roles: [Role.ATTENDEE],
+      status: UserStatus.ACTIVE,
+    };
+
+    prisma.payment.findUnique.mockResolvedValue(null);
+    prisma.booking.findUnique.mockResolvedValue({
+      id: 'bkg_1',
+      bookingReference: 'GP-99AA11',
+      status: 'PENDING_PAYMENT',
+      totalMinor: 250000,
+      currency: 'ETB',
+      expiresAt: new Date(Date.now() + 60_000),
+      event: {
+        paymentChannel: 'Telebirr',
+        paymentAccountName: 'Addis Tech Summit',
+        paymentAccountNumber: '0911223344',
+      },
+    });
+    prisma.payment.create.mockImplementation(({ data }: { data: unknown }) => Promise.resolve(data));
+
+    const created = (await service.initiatePayment(attendee, 'bkg_1', 'pay-key-1')) as unknown as {
+      metadataJson: { paymentAccount: { channel: string; accountName: string; accountNumber: string } };
+    };
+
+    expect(created.metadataJson.paymentAccount).toEqual({
+      channel: 'Telebirr',
+      accountName: 'Addis Tech Summit',
+      accountNumber: '0911223344',
+    });
+  });
 });

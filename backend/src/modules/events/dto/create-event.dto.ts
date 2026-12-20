@@ -82,4 +82,22 @@ export class CreateEventDto {
   @IsString()
   @MaxLength(2000)
   cancellationPolicy?: string;
+
+  @ApiPropertyOptional({ example: 'Commercial Bank of Ethiopia (CBE) / Telebirr' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  paymentChannel?: string;
+
+  @ApiPropertyOptional({ example: 'Addis Events Collective' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  paymentAccountName?: string;
+
+  @ApiPropertyOptional({ example: '1000123456789' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  paymentAccountNumber?: string;
 }

@@ -170,6 +170,12 @@ export function BookingStatusScreen({
 
   const submittedProof = paymentIntent?.metadataJson?.manualProof;
   const rejectionInfo = paymentIntent?.metadataJson?.manualRejection;
+  const payoutAccount = paymentIntent?.metadataJson?.paymentAccount ?? {
+    channel:
+      booking.event.paymentChannel ?? 'Commercial Bank of Ethiopia (CBE) / Telebirr',
+    accountName: booking.event.paymentAccountName ?? 'GatePass Events',
+    accountNumber: booking.event.paymentAccountNumber ?? '1000123456789',
+  };
 
   return (
     <View style={styles.container}>
@@ -237,13 +243,45 @@ export function BookingStatusScreen({
           </View>
         </View>
 
+        {booking.status === BookingStatus.PENDING_PAYMENT ? (
+          <View style={styles.payoutCard}>
+            <Text style={styles.payoutHeader}>Send Payment To</Text>
+            <View style={styles.payoutRow}>
+              <Text style={styles.payoutLabel}>Bank / Wallet</Text>
+              <Text style={styles.payoutValue}>{payoutAccount.channel}</Text>
+            </View>
+            <View style={styles.payoutRow}>
+              <Text style={styles.payoutLabel}>Account Name</Text>
+              <Text style={styles.payoutValue}>{payoutAccount.accountName}</Text>
+            </View>
+            <View style={styles.accountNumberBox}>
+              <Text style={styles.accountNumberLabel}>Account Number (long-press to copy)</Text>
+              <Text selectable style={styles.accountNumberValue}>
+                {payoutAccount.accountNumber}
+              </Text>
+            </View>
+            <View style={styles.payoutRow}>
+              <Text style={styles.payoutLabel}>Amount to Send</Text>
+              <Text style={styles.payoutAmount}>
+                {formatMoney(booking.totalMinor, booking.currency)}
+              </Text>
+            </View>
+            <View style={styles.payoutRow}>
+              <Text style={styles.payoutLabel}>Reference to Quote</Text>
+              <Text selectable style={styles.payoutRef}>
+                {booking.bookingReference}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
         {booking.status === BookingStatus.PENDING_PAYMENT && paymentIntent ? (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>1. Send Payment & Upload Screenshot</Text>
+            <Text style={styles.sectionTitle}>Upload Payment Screenshot</Text>
             <Text style={styles.meta}>Payment Ref: {paymentIntent.providerReference}</Text>
             <Text style={styles.instructions}>
               {paymentIntent.metadataJson?.instructions ??
-                'Transfer the total amount using the organizer manual channel and attach your screenshot below.'}
+                'After transferring the total amount to the account above, attach your payment screenshot below.'}
             </Text>
 
             {submittedProof ? (
@@ -385,6 +423,47 @@ const styles = StyleSheet.create({
   totalLabel: { fontSize: 16, fontWeight: '700', color: colors.navy },
   totalValue: { fontSize: 16, fontWeight: '800', color: colors.indigo },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
+  payoutCard: {
+    backgroundColor: '#EEF2FF',
+    borderRadius: radii.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+    gap: spacing.xs,
+  },
+  payoutHeader: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.navy,
+    marginBottom: spacing.xs,
+  },
+  payoutRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  payoutLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '600' },
+  payoutValue: { fontSize: 13, color: colors.navy, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
+  payoutAmount: { fontSize: 16, color: colors.indigo, fontWeight: '800' },
+  payoutRef: { fontSize: 14, color: colors.indigo, fontWeight: '800' },
+  accountNumberBox: {
+    marginVertical: spacing.xs,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+    alignItems: 'center',
+  },
+  accountNumberLabel: { fontSize: 11, color: colors.textMuted, fontWeight: '600' },
+  accountNumberValue: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: colors.navy,
+    letterSpacing: 1.5,
+    marginTop: 4,
+  },
   subHeading: { fontSize: 14, fontWeight: '700', color: colors.navy, marginBottom: spacing.sm },
   instructions: { fontSize: 13, color: colors.navy, lineHeight: 20, marginTop: spacing.sm },
   proofBox: {

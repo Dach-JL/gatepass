@@ -1,14 +1,26 @@
+export interface PayoutAccountDetails {
+  channel: string;
+  accountName: string;
+  accountNumber: string;
+}
+
 export interface PaymentInitiationInput {
   bookingId: string;
   bookingReference: string;
   amountMinor: number;
   currency: string;
+  eventPayout?: {
+    channel?: string | null;
+    accountName?: string | null;
+    accountNumber?: string | null;
+  };
 }
 
 export interface PaymentInitiationResult {
   providerReference: string;
   instructions?: string;
   checkoutUrl?: string;
+  paymentAccount?: PayoutAccountDetails;
 }
 
 export interface VerifiedWebhookEvent {

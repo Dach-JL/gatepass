@@ -32,6 +32,11 @@ export function CreateEventScreen({ onCreated }: CreateEventScreenProps) {
     'Free cancellations up to 24 hours before event start.',
   );
   const [posterUrl, setPosterUrl] = useState('');
+  const [paymentChannel, setPaymentChannel] = useState(
+    'Commercial Bank of Ethiopia (CBE) / Telebirr',
+  );
+  const [paymentAccountName, setPaymentAccountName] = useState('');
+  const [paymentAccountNumber, setPaymentAccountNumber] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,6 +66,9 @@ export function CreateEventScreen({ onCreated }: CreateEventScreenProps) {
         capacity: parsedCapacity,
         cancellationPolicy: cancellationPolicy.trim() || undefined,
         posterUrl: posterUrl.trim() || undefined,
+        paymentChannel: paymentChannel.trim() || undefined,
+        paymentAccountName: paymentAccountName.trim() || undefined,
+        paymentAccountNumber: paymentAccountNumber.trim() || undefined,
       });
       onCreated(created);
     } catch (err) {
@@ -114,6 +122,24 @@ export function CreateEventScreen({ onCreated }: CreateEventScreenProps) {
           value={posterUrl}
           onChangeText={setPosterUrl}
           autoCapitalize="none"
+        />
+        <Input
+          label="Payout Bank / Wallet (Shown to Attendees)"
+          placeholder="Commercial Bank of Ethiopia (CBE) / Telebirr"
+          value={paymentChannel}
+          onChangeText={setPaymentChannel}
+        />
+        <Input
+          label="Payout Account Holder Name"
+          placeholder="e.g. Addis Events Collective"
+          value={paymentAccountName}
+          onChangeText={setPaymentAccountName}
+        />
+        <Input
+          label="Payout Account Number / Phone"
+          placeholder="e.g. 1000123456789 or 0911..."
+          value={paymentAccountNumber}
+          onChangeText={setPaymentAccountNumber}
         />
 
         <Button

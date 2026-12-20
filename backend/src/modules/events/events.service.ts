@@ -232,6 +232,9 @@ export class EventsService {
           capacity: dto.capacity,
           posterUrl: dto.posterUrl ?? null,
           cancellationPolicy: dto.cancellationPolicy?.trim() ?? null,
+          paymentChannel: dto.paymentChannel?.trim() || null,
+          paymentAccountName: dto.paymentAccountName?.trim() || null,
+          paymentAccountNumber: dto.paymentAccountNumber?.trim() || null,
         },
       });
 
@@ -324,6 +327,15 @@ export class EventsService {
         ...(dto.posterUrl !== undefined ? { posterUrl: dto.posterUrl } : {}),
         ...(dto.cancellationPolicy !== undefined
           ? { cancellationPolicy: dto.cancellationPolicy.trim() }
+          : {}),
+        ...(dto.paymentChannel !== undefined
+          ? { paymentChannel: dto.paymentChannel.trim() || null }
+          : {}),
+        ...(dto.paymentAccountName !== undefined
+          ? { paymentAccountName: dto.paymentAccountName.trim() || null }
+          : {}),
+        ...(dto.paymentAccountNumber !== undefined
+          ? { paymentAccountNumber: dto.paymentAccountNumber.trim() || null }
           : {}),
       },
     });

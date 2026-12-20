@@ -48,8 +48,13 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
   const [analytics, setAnalytics] = useState<EventAnalyticsResponse | null>(null);
   const [loadingTab, setLoadingTab] = useState(false);
 
-  // Cancel & manual fallback
+  // Cancel, payout account & manual fallback
   const [cancelReason, setCancelReason] = useState('');
+  const [payoutChannel, setPayoutChannel] = useState(
+    event.paymentChannel ?? 'Commercial Bank of Ethiopia (CBE) / Telebirr',
+  );
+  const [payoutAccountName, setPayoutAccountName] = useState(event.paymentAccountName ?? '');
+  const [payoutAccountNumber, setPayoutAccountNumber] = useState(event.paymentAccountNumber ?? '');
   const [paymentId, setPaymentId] = useState('');
   const [evidenceRef, setEvidenceRef] = useState('');
   const [confirmReason, setConfirmReason] = useState('Verified payment receipt');
@@ -134,6 +139,29 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
       setFeedback('Event cancelled and ticket sales paused.');
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not cancel event.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSavePayoutAccount = async () => {
+    if (!accessToken) return;
+    if (!payoutAccountNumber.trim() || !payoutAccountName.trim()) {
+      setError('Enter both account name and account number for attendee transfers.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await organizerApi.updateEvent(accessToken, event.id, {
+        paymentChannel: payoutChannel.trim(),
+        paymentAccountName: payoutAccountName.trim(),
+        paymentAccountNumber: payoutAccountNumber.trim(),
+      });
+      setFeedback('Payout account updated! Attendees will now see this account number.');
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not update payout account.');
     } finally {
       setBusy(false);
     }
@@ -344,6 +372,35 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
                   />
                 </>
               ) : null}
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Attendee Payment Account</Text>
+              <Text style={styles.helper}>
+                This bank or mobile money account number is displayed to attendees on checkout.
+              </Text>
+              <Input
+                label="Bank / Wallet"
+                value={payoutChannel}
+                onChangeText={setPayoutChannel}
+              />
+              <Input
+                label="Account Holder Name"
+                placeholder="e.g. Addis Events Collective"
+                value={payoutAccountName}
+                onChangeText={setPayoutAccountName}
+              />
+              <Input
+                label="Account Number / Phone"
+                placeholder="e.g. 1000123456789"
+                value={payoutAccountNumber}
+                onChangeText={setPayoutAccountNumber}
+              />
+              <Button
+                label="Save Payout Account"
+                onPress={() => void handleSavePayoutAccount()}
+                loading={busy}
+              />
             </View>
 
             <View style={styles.card}>

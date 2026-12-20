@@ -89,7 +89,11 @@ async function seed() {
 
   const sampleEvent = await prisma.event.upsert({
     where: { slug: 'addis-tech-summit-2026' },
-    update: {},
+    update: {
+      paymentChannel: 'Commercial Bank of Ethiopia (CBE) / Telebirr',
+      paymentAccountName: 'Addis Events Collective',
+      paymentAccountNumber: '1000123456789',
+    },
     create: {
       organizerId: organizer.id,
       title: 'Addis Tech Summit 2026',
@@ -107,6 +111,9 @@ async function seed() {
       status: EventStatus.PUBLISHED,
       capacity: 500,
       cancellationPolicy: 'Free cancellations allowed up to 24 hours before event start.',
+      paymentChannel: 'Commercial Bank of Ethiopia (CBE) / Telebirr',
+      paymentAccountName: 'Addis Events Collective',
+      paymentAccountNumber: '1000123456789',
       publishedAt: now,
     },
   });

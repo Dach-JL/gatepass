@@ -5,6 +5,7 @@ import {
   PaymentAdapter,
   PaymentInitiationInput,
   PaymentInitiationResult,
+  PayoutAccountDetails,
 } from './payment-adapter.interface';
 
 @Injectable()
@@ -19,10 +20,25 @@ export class ManualPaymentAdapter implements PaymentAdapter {
     const suffix = randomBytes(4).toString('hex').toUpperCase();
     const providerReference = `MAN-${input.bookingReference}-${suffix}`;
 
+    const paymentAccount: PayoutAccountDetails = {
+      channel:
+        input.eventPayout?.channel?.trim() ||
+        this.configService.get<string>(
+          'MANUAL_PAYMENT_CHANNEL',
+          'Commercial Bank of Ethiopia (CBE) / Telebirr',
+        ),
+      accountName:
+        input.eventPayout?.accountName?.trim() ||
+        this.configService.get<string>('MANUAL_PAYMENT_ACCOUNT_NAME', 'GatePass Events'),
+      accountNumber:
+        input.eventPayout?.accountNumber?.trim() ||
+        this.configService.get<string>('MANUAL_PAYMENT_ACCOUNT_NUMBER', '1000123456789'),
+    };
+
     return {
       providerReference,
-      instructions:
-        'Complete payment using the organizer-approved manual channel and quote your booking reference. Tickets are issued only after verified confirmation.',
+      paymentAccount,
+      instructions: `Send ${(input.amountMinor / 100).toLocaleString()} ${input.currency} to ${paymentAccount.channel} account ${paymentAccount.accountNumber} (${paymentAccount.accountName}), include reference ${input.bookingReference}, and upload your transfer screenshot below.`,
     };
   }
 

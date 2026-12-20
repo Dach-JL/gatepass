@@ -77,6 +77,11 @@ export interface ManualProofMetadata {
 export interface PaymentMetadata {
   instructions?: string;
   checkoutUrl?: string;
+  paymentAccount?: {
+    channel: string;
+    accountName: string;
+    accountNumber: string;
+  };
   manualProof?: ManualProofMetadata;
   manualReconciliation?: {
     confirmedBy: string;
@@ -124,6 +129,9 @@ export interface BookingDetail {
     venueName: string;
     city: string;
     status: string;
+    paymentChannel?: string | null;
+    paymentAccountName?: string | null;
+    paymentAccountNumber?: string | null;
   };
   items: Array<{
     id: string;
@@ -318,6 +326,9 @@ export interface OrganizerEventItem {
   timezone: string;
   status: string;
   capacity: number;
+  paymentChannel?: string | null;
+  paymentAccountName?: string | null;
+  paymentAccountNumber?: string | null;
   _count: {
     ticketTypes: number;
     bookings: number;
@@ -457,11 +468,30 @@ export const organizerApi = {
       capacity: number;
       posterUrl?: string;
       cancellationPolicy?: string;
+      paymentChannel?: string;
+      paymentAccountName?: string;
+      paymentAccountNumber?: string;
     },
   ) =>
     apiRequest<OrganizerEventItem>(
       '/organizer/events',
       { method: 'POST', body: JSON.stringify(payload) },
+      token,
+    ),
+
+  updateEvent: (
+    token: string,
+    eventId: string,
+    payload: {
+      paymentChannel?: string;
+      paymentAccountName?: string;
+      paymentAccountNumber?: string;
+      cancellationPolicy?: string;
+    },
+  ) =>
+    apiRequest<OrganizerEventItem>(
+      `/organizer/events/${eventId}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
       token,
     ),
 
