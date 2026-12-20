@@ -19,7 +19,7 @@
     "test": "npm run test --workspaces --if-present",
     "format": "prettier --write \"**/*.{ts,tsx,js,json,md,yml,yaml}\" --ignore-path .gitignore",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,json,md,yml,yaml}\" --ignore-path .gitignore",
-    "api:dev": "npm run start:dev --workspace=@gatepass/api",
+    "api:dev": "npm run dev --workspace=@gatepass/api",
     "mobile:dev": "npm run dev --workspace=@gatepass/mobile",
     "mobile:start": "npm run start --workspace=@gatepass/mobile",
     "db:validate": "npm run prisma:validate --workspace=@gatepass/api",
