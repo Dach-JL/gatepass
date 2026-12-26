@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/StateView
 import { StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { formatEventDate, radii, spacing } from '../../theme/tokens';
+import { fonts, formatEventDate, spacing } from '../../theme/tokens';
 
 interface ScanHistoryScreenProps {
   event: StaffAssignedEvent;
@@ -50,14 +50,16 @@ export function ScanHistoryScreen({ event, onBack }: ScanHistoryScreenProps) {
   return (
     <View style={styles.container}>
       <View style={styles.navBar}>
-        <Pressable onPress={onBack} style={styles.backBtn}>
-          <Text style={styles.backText}>← Back</Text>
+        <Pressable onPress={onBack} style={styles.backBtn} hitSlop={10}>
+          <Text style={styles.backArrow}>←</Text>
         </Pressable>
         <Text style={styles.navTitle} numberOfLines={1}>
-          Scan History · {event.title}
+          Scan history
         </Text>
         <View style={styles.navSpacer} />
       </View>
+
+      <Text style={styles.eventSub}>{event.title}</Text>
 
       {loading ? (
         <LoadingState message="Loading check-in history..." />
@@ -65,8 +67,8 @@ export function ScanHistoryScreen({ event, onBack }: ScanHistoryScreenProps) {
         <ErrorState message={error} onRetry={() => void load(false)} />
       ) : items.length === 0 ? (
         <EmptyState
-          title="No check-ins recorded yet"
-          subtitle="Verified ticket scans for this event will appear here."
+          title="No check-ins yet"
+          subtitle="Verified ticket scans for this door will appear here."
         />
       ) : (
         <FlatList
@@ -77,19 +79,19 @@ export function ScanHistoryScreen({ event, onBack }: ScanHistoryScreenProps) {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void load(true)}
-              tintColor={colors.indigo}
+              tintColor={colors.gold}
             />
           }
           renderItem={({ item }) => (
-            <View style={styles.card}>
-              <View style={styles.rowBetween}>
+            <View style={styles.row}>
+              <View style={styles.rowLeft}>
                 <Text style={styles.ref}>{item.ticket.publicReference}</Text>
-                <StatusBadge label={item.result} tone="success" />
+                <Text style={styles.ticketType}>{item.ticket.ticketType.name}</Text>
+                <Text style={styles.meta}>
+                  {item.staff.displayName} · {formatEventDate(item.checkedInAt)}
+                </Text>
               </View>
-              <Text style={styles.ticketType}>{item.ticket.ticketType.name}</Text>
-              <Text style={styles.meta}>
-                Scanned by {item.staff.displayName} · {formatEventDate(item.checkedInAt)}
-              </Text>
+              <StatusBadge label={item.result} tone="success" />
             </View>
           )}
         />
@@ -99,31 +101,57 @@ export function ScanHistoryScreen({ event, onBack }: ScanHistoryScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
   navBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
   },
   backBtn: { paddingVertical: 4, paddingRight: 12 },
-  backText: { fontSize: 15, fontWeight: '600', color: colors.indigo },
-  navTitle: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.navy, textAlign: 'center' },
-  navSpacer: { width: 48 },
-  list: { padding: spacing.lg, gap: spacing.sm },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+  backArrow: { fontSize: 22, color: colors.gold },
+  navTitle: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 24,
+    color: colors.ivory,
   },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  ref: { fontSize: 14, fontWeight: '800', color: colors.indigo },
-  ticketType: { fontSize: 14, fontWeight: '600', color: colors.navy, marginTop: 4 },
-  meta: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
+  navSpacer: { width: 32 },
+  eventSub: {
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    fontSize: 13,
+    color: colors.gold,
+    fontWeight: '600',
+  },
+  list: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xxl,
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    gap: spacing.md,
+  },
+  rowLeft: { flex: 1, gap: 3 },
+  ref: {
+    fontFamily: fonts.serifMedium,
+    fontSize: 20,
+    color: colors.ivory,
+  },
+  ticketType: {
+    fontSize: 13,
+    color: colors.gold,
+    fontWeight: '600',
+  },
+  meta: {
+    fontSize: 12,
+    color: colors.mutedSage,
+  },
 });

@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme/colors';
-import { radii, spacing } from '../theme/tokens';
+import { spacing } from '../theme/tokens';
 
 export type BadgeTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
@@ -10,21 +10,28 @@ interface StatusBadgeProps {
   tone?: BadgeTone;
 }
 
-const toneMap: Record<BadgeTone, { bg: string; fg: string }> = {
-  success: { bg: '#ECFDF5', fg: colors.teal },
-  warning: { bg: '#FFFBEB', fg: colors.amber },
-  danger: { bg: '#FEF2F2', fg: colors.red },
-  info: { bg: '#EEF2FF', fg: colors.indigo },
-  neutral: { bg: '#F1F5F9', fg: colors.textMuted },
+const toneMap: Record<BadgeTone, string> = {
+  success: colors.gold,
+  warning: colors.amber,
+  danger: colors.red,
+  info: colors.goldLight,
+  neutral: colors.mutedSage,
 };
 
 export function StatusBadge({ label, tone = 'neutral' }: StatusBadgeProps) {
-  const palette = toneMap[tone];
+  const fg = toneMap[tone];
   return (
-    <View style={[styles.badge, { backgroundColor: palette.bg }]}>
-      <Text style={[styles.text, { color: palette.fg }]}>{label}</Text>
+    <View style={styles.badge}>
+      <Text style={[styles.text, { color: fg }]}>{formatStatusLabel(label)}</Text>
     </View>
   );
+}
+
+function formatStatusLabel(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/^\w/, (c) => c.toUpperCase());
 }
 
 export function getStatusTone(status: string): BadgeTone {
@@ -57,13 +64,11 @@ export function getStatusTone(status: string): BadgeTone {
 const styles = StyleSheet.create({
   badge: {
     alignSelf: 'flex-start',
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.full,
+    paddingVertical: spacing.xs / 2,
   },
   text: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.3,
+    fontSize: 13,
+    fontWeight: '500',
+    letterSpacing: 0.2,
   },
 });

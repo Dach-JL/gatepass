@@ -2,12 +2,12 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiClientError } from '../../api/client';
 import { bookingsApi, eventsApi, type PublicEventDetail } from '../../api/endpoints';
+import { LuxuryArchEmblem } from '../../components/ArchMotif';
 import { Button } from '../../components/Button';
 import { ErrorState, LoadingState } from '../../components/StateView';
-import { StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { formatEventDate, formatMoney, radii, spacing } from '../../theme/tokens';
+import { fonts, formatEventDate, formatMoney, radii, spacing } from '../../theme/tokens';
 
 interface EventDetailScreenProps {
   eventId: string;
@@ -63,6 +63,11 @@ export function EventDetailScreen({
       .filter((item) => item.quantity > 0);
   }, [event, quantities]);
 
+  const totalPlaces = useMemo(
+    () => selectedItems.reduce((sum, item) => sum + item.quantity, 0),
+    [selectedItems],
+  );
+
   const totalMinor = useMemo(
     () => selectedItems.reduce((sum, item) => sum + item.ticketType.priceMinor * item.quantity, 0),
     [selectedItems],
@@ -104,46 +109,60 @@ export function EventDetailScreen({
   };
 
   if (loading) {
-    return <LoadingState message="Loading event..." />;
+    return <LoadingState message="Loading invitation details..." />;
   }
 
   if (error || !event) {
     return <ErrorState message={error ?? 'Event not found'} onRetry={() => void loadDetail()} />;
   }
 
+  const ctaLabel = !accessToken
+    ? 'Sign in to reserve'
+    : totalPlaces > 0
+      ? `Reserve ${totalPlaces} ${totalPlaces === 1 ? 'place' : 'places'}`
+      : 'Reserve places';
+
   return (
     <View style={styles.container}>
       <View style={styles.navBar}>
-        <Pressable onPress={onBack} style={styles.backBtn} accessibilityRole="button">
-          <Text style={styles.backText}>← Back</Text>
+        <Pressable
+          onPress={onBack}
+          style={styles.backBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          hitSlop={10}
+        >
+          <Text style={styles.backArrow}>←</Text>
         </Pressable>
-        <Text style={styles.navTitle} numberOfLines={1}>
-          Event Details
-        </Text>
+        <Text style={styles.categoryTag}>{event.category}</Text>
         <View style={styles.navSpacer} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.heroCard}>
-          <StatusBadge label={event.category} tone="info" />
-          <Text style={styles.title}>{event.title}</Text>
-          <Text style={styles.meta}>
-            {formatEventDate(event.startsAt)} ({event.timezone})
-          </Text>
-          <Text style={styles.meta}>
-            {event.venueName} — {event.address}, {event.city}
-          </Text>
-          <Text style={styles.organizer}>Organized by {event.organizer.displayName}</Text>
-          <Text style={styles.description}>{event.description}</Text>
-          {event.cancellationPolicy ? (
-            <View style={styles.policyBox}>
-              <Text style={styles.policyTitle}>Cancellation Policy</Text>
-              <Text style={styles.policyBody}>{event.cancellationPolicy}</Text>
-            </View>
-          ) : null}
+        <View style={styles.archWrap}>
+          <LuxuryArchEmblem variant="portal" height={156} />
         </View>
 
-        <Text style={styles.sectionTitle}>Select Tickets</Text>
+        <Text style={styles.title}>{event.title}</Text>
+        <Text style={styles.meta}>
+          {formatEventDate(event.startsAt)} · {event.timezone}
+        </Text>
+        <Text style={styles.meta}>
+          {event.venueName} — {event.address}, {event.city}
+        </Text>
+        <Text style={styles.organizer}>Hosted by {event.organizer.displayName}</Text>
+
+        <Text style={styles.description}>{event.description}</Text>
+
+        {event.cancellationPolicy ? (
+          <View style={styles.policyBox}>
+            <Text style={styles.policyTitle}>Cancellation policy</Text>
+            <Text style={styles.policyBody}>{event.cancellationPolicy}</Text>
+          </View>
+        ) : null}
+
+        <Text style={styles.sectionTitle}>Select places</Text>
+
         {bookingError ? (
           <View style={styles.errorBanner}>
             <Text style={styles.errorText}>{bookingError}</Text>
@@ -153,15 +172,18 @@ export function EventDetailScreen({
         {event.ticketTypes.map((tt) => {
           const qty = quantities[tt.id] ?? 0;
           const soldOut = tt.availableQuantity <= 0;
+          const active = qty > 0;
           return (
-            <View key={tt.id} style={styles.ticketCard}>
+            <View key={tt.id} style={[styles.ticketCard, active && styles.ticketCardActive]}>
               <View style={styles.ticketInfo}>
                 <Text style={styles.ticketName}>{tt.name}</Text>
                 {tt.description ? <Text style={styles.ticketDesc}>{tt.description}</Text> : null}
-                <Text style={styles.ticketPrice}>{formatMoney(tt.priceMinor, tt.currency)}</Text>
-                <Text style={styles.ticketAvail}>
-                  {soldOut ? 'Sold out' : `${tt.availableQuantity} remaining`}
-                </Text>
+                <View style={styles.priceRow}>
+                  <Text style={styles.ticketPrice}>{formatMoney(tt.priceMinor, tt.currency)}</Text>
+                  <Text style={styles.ticketAvail}>
+                    {soldOut ? 'Sold out' : `${tt.availableQuantity} remaining`}
+                  </Text>
+                </View>
               </View>
               <View style={styles.stepper}>
                 <Pressable
@@ -192,11 +214,11 @@ export function EventDetailScreen({
 
       <View style={styles.footer}>
         <View>
-          <Text style={styles.footerLabel}>Estimated Total</Text>
+          <Text style={styles.footerLabel}>Total</Text>
           <Text style={styles.footerTotal}>{formatMoney(totalMinor, currency)}</Text>
         </View>
         <Button
-          label={accessToken ? 'Book Tickets' : 'Sign In to Book'}
+          label={ctaLabel}
           onPress={() => void handleBook()}
           loading={submitting}
           disabled={selectedItems.length === 0}
@@ -208,91 +230,182 @@ export function EventDetailScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
   navBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
   },
   backBtn: { paddingVertical: 4, paddingRight: 12 },
-  backText: { fontSize: 15, fontWeight: '600', color: colors.indigo },
-  navTitle: { fontSize: 16, fontWeight: '700', color: colors.navy },
-  navSpacer: { width: 56 },
-  content: { padding: spacing.lg, gap: spacing.md },
-  heroCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+  backArrow: { fontSize: 22, color: colors.gold },
+  categoryTag: {
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: colors.gold,
   },
-  title: { fontSize: 22, fontWeight: '800', color: colors.navy, marginTop: spacing.sm },
-  meta: { fontSize: 13, color: colors.textMuted, marginTop: 4, fontWeight: '500' },
-  organizer: { fontSize: 13, color: colors.indigo, fontWeight: '600', marginTop: spacing.sm },
-  description: { fontSize: 14, color: colors.navy, lineHeight: 21, marginTop: spacing.md },
+  navSpacer: { width: 32 },
+  content: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xxl,
+    gap: spacing.sm,
+  },
+  archWrap: {
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  title: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 34,
+    lineHeight: 39,
+    color: colors.ivory,
+  },
+  meta: {
+    fontSize: 14,
+    color: colors.mutedSage,
+    lineHeight: 20,
+  },
+  organizer: {
+    fontSize: 13,
+    color: colors.gold,
+    marginTop: 2,
+  },
+  description: {
+    fontSize: 15,
+    color: colors.ivory,
+    lineHeight: 23,
+    marginTop: spacing.md,
+  },
   policyBox: {
     marginTop: spacing.md,
-    padding: spacing.md,
-    backgroundColor: colors.background,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
   },
-  policyTitle: { fontSize: 12, fontWeight: '700', color: colors.navy },
-  policyBody: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: colors.navy, marginTop: spacing.xs },
+  policyTitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.gold,
+    marginBottom: 4,
+  },
+  policyBody: {
+    fontSize: 13,
+    color: colors.mutedSage,
+    lineHeight: 19,
+  },
+  sectionTitle: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 22,
+    color: colors.ivory,
+    marginTop: spacing.lg,
+    marginBottom: spacing.xs,
+  },
   errorBanner: {
-    backgroundColor: '#FEF2F2',
-    padding: spacing.md,
+    backgroundColor: 'rgba(217, 108, 108, 0.14)',
     borderRadius: radii.sm,
+    padding: spacing.md,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: colors.dangerBorder,
   },
-  errorText: { color: colors.red, fontSize: 13, fontWeight: '600' },
+  errorText: {
+    color: '#F5B8B8',
+    fontSize: 13,
+  },
   ticketCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
+    backgroundColor: colors.surfaceInput,
+    borderRadius: radii.sm,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: spacing.md,
+    marginBottom: spacing.sm,
   },
-  ticketInfo: { flex: 1, paddingRight: spacing.md },
-  ticketName: { fontSize: 15, fontWeight: '700', color: colors.navy },
-  ticketDesc: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  ticketPrice: { fontSize: 15, fontWeight: '700', color: colors.indigo, marginTop: spacing.xs },
-  ticketAvail: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  ticketCardActive: {
+    borderColor: colors.gold,
+    backgroundColor: colors.surfaceElevated,
+  },
+  ticketInfo: { flex: 1 },
+  ticketName: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 21,
+    color: colors.ivory,
+  },
+  ticketDesc: {
+    fontSize: 12,
+    color: colors.mutedSage,
+    marginTop: 3,
+  },
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: 6,
+  },
+  ticketPrice: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.gold,
+  },
+  ticketAvail: {
+    fontSize: 12,
+    color: colors.mutedSage,
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
   stepBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.sm,
+    width: 34,
+    height: 34,
+    borderRadius: radii.full,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.goldBorder,
+    backgroundColor: colors.obsidianBottom,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.background,
   },
-  stepBtnDisabled: { opacity: 0.4 },
-  stepText: { fontSize: 18, fontWeight: '700', color: colors.navy },
-  qtyValue: { width: 24, textAlign: 'center', fontSize: 15, fontWeight: '700', color: colors.navy },
+  stepBtnDisabled: {
+    opacity: 0.35,
+  },
+  stepText: {
+    fontSize: 17,
+    fontWeight: '500',
+    color: colors.goldLight,
+  },
+  qtyValue: {
+    minWidth: 20,
+    textAlign: 'center',
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.ivory,
+  },
   footer: {
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.obsidianBottom,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
   },
-  footerLabel: { fontSize: 12, color: colors.textMuted },
-  footerTotal: { fontSize: 18, fontWeight: '800', color: colors.navy },
-  bookBtn: { minWidth: 160 },
+  footerLabel: {
+    fontSize: 12,
+    color: colors.mutedSage,
+  },
+  footerTotal: {
+    fontFamily: fonts.serifMedium,
+    fontSize: 24,
+    color: colors.ivory,
+  },
+  bookBtn: {
+    minWidth: 176,
+  },
 });

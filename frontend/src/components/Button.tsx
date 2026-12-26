@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -33,6 +34,38 @@ export function Button({
 }: ButtonProps) {
   const isDisabled = disabled || loading;
 
+  if (variant === 'primary') {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? label}
+        accessibilityState={{ disabled: isDisabled, busy: loading }}
+        disabled={isDisabled}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.primaryOuter,
+          isDisabled && styles.disabled,
+          pressed && !isDisabled && styles.pressed,
+          style,
+        ]}
+      >
+        <LinearGradient
+          colors={[colors.goldLight, colors.goldMid, colors.goldLight]}
+          locations={[0, 0.5, 1]}
+          start={{ x: 0, y: 0.5 }}
+          end={{ x: 1, y: 0.5 }}
+          style={styles.primaryGradient}
+        >
+          {loading ? (
+            <ActivityIndicator size="small" color={colors.textOnGold} />
+          ) : (
+            <Text style={styles.primaryLabel}>{label}</Text>
+          )}
+        </LinearGradient>
+      </Pressable>
+    );
+  }
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -51,13 +84,14 @@ export function Button({
       {loading ? (
         <ActivityIndicator
           size="small"
-          color={variant === 'secondary' || variant === 'ghost' ? colors.indigo : colors.surface}
+          color={variant === 'danger' ? colors.red : colors.gold}
         />
       ) : (
         <Text
           style={[
-            styles.label,
-            (variant === 'secondary' || variant === 'ghost') && styles.labelDark,
+            styles.secondaryLabel,
+            variant === 'danger' && styles.dangerLabel,
+            variant === 'ghost' && styles.ghostLabel,
           ]}
         >
           {label}
@@ -68,41 +102,63 @@ export function Button({
 }
 
 const styles = StyleSheet.create({
-  base: {
-    minHeight: 48,
+  primaryOuter: {
+    borderRadius: radii.sm,
+    overflow: 'hidden',
+  },
+  primaryGradient: {
+    minHeight: 50,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    borderRadius: radii.md,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
   },
-  primary: {
-    backgroundColor: colors.indigo,
+  primaryLabel: {
+    color: colors.textOnGold,
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+  },
+  base: {
+    minHeight: 50,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radii.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
   },
   secondary: {
-    backgroundColor: colors.surface,
+    backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.goldBorder,
   },
   danger: {
-    backgroundColor: colors.red,
+    backgroundColor: colors.dangerBg,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
   },
   ghost: {
     backgroundColor: 'transparent',
+    minHeight: 40,
   },
   disabled: {
-    opacity: 0.5,
+    opacity: 0.45,
   },
   pressed: {
     opacity: 0.85,
   },
-  label: {
-    color: colors.surface,
+  secondaryLabel: {
+    color: colors.gold,
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '500',
+    letterSpacing: 0.2,
   },
-  labelDark: {
-    color: colors.navy,
+  dangerLabel: {
+    color: colors.red,
+  },
+  ghostLabel: {
+    color: colors.mutedSage,
   },
 });

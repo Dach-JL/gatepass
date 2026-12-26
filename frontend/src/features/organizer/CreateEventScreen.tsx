@@ -6,7 +6,7 @@ import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { radii, spacing } from '../../theme/tokens';
+import { fonts, radii, spacing } from '../../theme/tokens';
 
 interface CreateEventScreenProps {
   onCreated: (event: OrganizerEventItem) => void;
@@ -79,98 +79,129 @@ export function CreateEventScreen({ onCreated }: CreateEventScreenProps) {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>Create Draft Event</Text>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Text style={styles.eyebrow}>Organizer</Text>
+      <Text style={styles.title}>New event</Text>
       <Text style={styles.subtitle}>
-        Drafts stay hidden from public discovery until you add ticket types and publish.
+        Drafts stay private until you configure ticket categories and publish.
       </Text>
 
-      <View style={styles.card}>
-        {error ? (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
-        ) : null}
+      {error ? (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      ) : null}
 
-        <Input label="Event Title" placeholder="Addis Tech Summit 2026" value={title} onChangeText={setTitle} />
-        <Input label="Category" placeholder="Technology" value={category} onChangeText={setCategory} />
-        <Input
-          label="Description"
-          placeholder="Describe schedule, speakers, and entry details..."
-          value={description}
-          onChangeText={setDescription}
-          multiline
-          numberOfLines={3}
-        />
-        <Input label="Venue Name" placeholder="Millennium Hall" value={venueName} onChangeText={setVenueName} />
-        <Input label="Address" placeholder="Bole Sub-City, Africa Ave" value={address} onChangeText={setAddress} />
-        <Input label="City" value={city} onChangeText={setCity} />
-        <Input label="Country Code" value={country} onChangeText={setCountry} />
-        <Input label="Capacity" value={capacity} onChangeText={setCapacity} keyboardType="number-pad" />
-        <Input label="Starts At (ISO-8601 UTC)" value={startsAt} onChangeText={setStartsAt} />
-        <Input label="Ends At (ISO-8601 UTC)" value={endsAt} onChangeText={setEndsAt} />
-        <Input label="IANA Timezone" value={timezone} onChangeText={setTimezone} />
-        <Input
-          label="Cancellation Policy"
-          value={cancellationPolicy}
-          onChangeText={setCancellationPolicy}
-          multiline
-        />
-        <Input
-          label="Poster URL (Optional HTTPS Cloudinary URL)"
-          placeholder="https://res.cloudinary.com/..."
-          value={posterUrl}
-          onChangeText={setPosterUrl}
-          autoCapitalize="none"
-        />
-        <Input
-          label="Payout Bank / Wallet (Shown to Attendees)"
-          placeholder="Commercial Bank of Ethiopia (CBE) / Telebirr"
-          value={paymentChannel}
-          onChangeText={setPaymentChannel}
-        />
-        <Input
-          label="Payout Account Holder Name"
-          placeholder="e.g. Addis Events Collective"
-          value={paymentAccountName}
-          onChangeText={setPaymentAccountName}
-        />
-        <Input
-          label="Payout Account Number / Phone"
-          placeholder="e.g. 1000123456789 or 0911..."
-          value={paymentAccountNumber}
-          onChangeText={setPaymentAccountNumber}
-        />
+      <Input label="Title" placeholder="Addis Tech Summit 2026" value={title} onChangeText={setTitle} />
+      <Input label="Category" placeholder="Technology" value={category} onChangeText={setCategory} />
+      <Input
+        label="Description"
+        placeholder="Describe program, doors time, and dress or entry notes..."
+        value={description}
+        onChangeText={setDescription}
+        multiline
+        numberOfLines={3}
+      />
 
-        <Button
-          label="Create Draft Event"
-          onPress={() => void handleCreate()}
-          loading={submitting}
-        />
-      </View>
+      <Text style={styles.sectionLabel}>Venue & schedule</Text>
+      <Input label="Venue" placeholder="Millennium Hall" value={venueName} onChangeText={setVenueName} />
+      <Input label="Address" placeholder="Bole Sub-City, Africa Ave" value={address} onChangeText={setAddress} />
+      <Input label="City" value={city} onChangeText={setCity} />
+      <Input label="Country code" value={country} onChangeText={setCountry} />
+      <Input label="Capacity" value={capacity} onChangeText={setCapacity} keyboardType="number-pad" />
+      <Input label="Starts at (ISO-8601 UTC)" value={startsAt} onChangeText={setStartsAt} />
+      <Input label="Ends at (ISO-8601 UTC)" value={endsAt} onChangeText={setEndsAt} />
+      <Input label="IANA timezone" value={timezone} onChangeText={setTimezone} />
+
+      <Text style={styles.sectionLabel}>Payout account for guests</Text>
+      <Input
+        label="Bank / Wallet"
+        placeholder="Commercial Bank of Ethiopia (CBE) / Telebirr"
+        value={paymentChannel}
+        onChangeText={setPaymentChannel}
+      />
+      <Input
+        label="Account holder name"
+        placeholder="e.g. Addis Events Collective"
+        value={paymentAccountName}
+        onChangeText={setPaymentAccountName}
+      />
+      <Input
+        label="Account number / phone"
+        placeholder="e.g. 1000123456789 or 0911..."
+        value={paymentAccountNumber}
+        onChangeText={setPaymentAccountNumber}
+      />
+
+      <Text style={styles.sectionLabel}>Policies & artwork</Text>
+      <Input
+        label="Cancellation policy"
+        value={cancellationPolicy}
+        onChangeText={setCancellationPolicy}
+        multiline
+      />
+      <Input
+        label="Poster URL (optional HTTPS URL)"
+        placeholder="https://res.cloudinary.com/..."
+        value={posterUrl}
+        onChangeText={setPosterUrl}
+        autoCapitalize="none"
+      />
+
+      <Button
+        label="Save draft event"
+        onPress={() => void handleCreate()}
+        loading={submitting}
+        style={styles.submitBtn}
+      />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg },
-  title: { fontSize: 22, fontWeight: '800', color: colors.navy },
-  subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 4, marginBottom: spacing.md },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+  container: { flex: 1 },
+  content: {
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xxl,
+  },
+  eyebrow: {
+    fontFamily: fonts.serifMedium,
+    fontSize: 16,
+    color: colors.gold,
+  },
+  title: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 32,
+    color: colors.ivory,
+  },
+  subtitle: {
+    fontSize: 13,
+    color: colors.mutedSage,
+    marginTop: 4,
+    marginBottom: spacing.lg,
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: colors.gold,
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
   },
   errorBanner: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: 'rgba(217, 108, 108, 0.14)',
     padding: spacing.md,
     borderRadius: radii.sm,
     marginBottom: spacing.md,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: colors.dangerBorder,
   },
-  errorText: { color: colors.red, fontSize: 13, fontWeight: '600' },
+  errorText: { color: '#F5B8B8', fontSize: 13 },
+  submitBtn: { marginTop: spacing.md },
 });

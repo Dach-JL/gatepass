@@ -123,7 +123,7 @@ export function RootNavigator() {
 
   if (overlay.type === 'staffScanner') {
     return (
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.navy }]}>
+      <SafeAreaView style={styles.safeArea}>
         <QrScannerScreen
           event={overlay.event}
           onBack={() => setOverlay({ type: 'none' })}
@@ -172,7 +172,7 @@ export function RootNavigator() {
           <View style={styles.tabBar}>
             {(
               [
-                { key: 'orgEvents', label: 'My Events' },
+                { key: 'orgEvents', label: 'My events' },
                 { key: 'createEvent', label: 'Create' },
                 { key: 'profile', label: 'Profile' },
               ] as const
@@ -220,7 +220,7 @@ export function RootNavigator() {
           <View style={styles.tabBar}>
             {(
               [
-                { key: 'assignedEvents', label: 'Assigned Events' },
+                { key: 'assignedEvents', label: 'Your doors' },
                 { key: 'profile', label: 'Profile' },
               ] as const
             ).map((item) => {
@@ -282,7 +282,7 @@ export function RootNavigator() {
           {(
             [
               { key: 'discover', label: 'Discover' },
-              { key: 'tickets', label: 'My Tickets' },
+              { key: 'tickets', label: 'Invitations' },
               { key: 'bookings', label: 'Bookings' },
               { key: 'profile', label: 'Profile' },
             ] as const
@@ -312,15 +312,15 @@ export function RootNavigator() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: 'transparent',
   },
   content: {
     flex: 1,
   },
   tabBarWrap: {
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: colors.obsidianBottom,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
   },
   tabBar: {
     flexDirection: 'row',
@@ -334,21 +334,22 @@ const styles = StyleSheet.create({
   },
   tabIndicator: {
     width: 24,
-    height: 3,
-    borderRadius: 2,
-    marginBottom: 4,
+    height: 2,
+    borderRadius: 1,
+    marginBottom: 5,
     backgroundColor: 'transparent',
   },
   tabIndicatorActive: {
-    backgroundColor: colors.indigo,
+    backgroundColor: colors.gold,
   },
   tabLabel: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.textMuted,
+    fontWeight: '500',
+    color: colors.mutedSage,
+    letterSpacing: 0.3,
   },
   tabLabelActive: {
-    color: colors.indigo,
-    fontWeight: '700',
+    color: colors.gold,
+    fontWeight: '600',
   },
 });

@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { ApiClientError } from '../../api/client';
 import { ticketsApi, type AttendeeTicketSummary } from '../../api/endpoints';
+import { Button } from '../../components/Button';
 import { EmptyState, ErrorState, LoadingState } from '../../components/StateView';
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { formatEventDate, radii, spacing } from '../../theme/tokens';
+import { fonts, formatShortDate, formatTimeOnly, spacing } from '../../theme/tokens';
 
 interface TicketWalletScreenProps {
   onSelectTicket: (ticketId: string) => void;
@@ -52,89 +53,140 @@ export function TicketWalletScreen({
   if (!accessToken) {
     return (
       <EmptyState
-        title="Sign in to view your tickets"
-        subtitle="Confirmed bookings issue digital QR passes here for event entry."
-        actionLabel="Sign In"
+        title="Sign in for invitations"
+        subtitle="Confirmed reservations place your digital QR passes here for entrance."
+        actionLabel="Sign in"
         onAction={onRequireAuth}
       />
     );
   }
 
+  const nextTicket = tickets.find((t) => t.status === 'ISSUED') ?? tickets[0];
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>My Tickets</Text>
-        <Text style={styles.subtitle}>Tap an issued ticket to present your QR pass</Text>
+        <Text style={styles.eyebrow}>GatePass</Text>
+        <Text style={styles.title}>My invitations</Text>
+        <Text style={styles.subtitle}>Tap an invitation to present your QR pass</Text>
       </View>
 
       {loading ? (
-        <LoadingState message="Loading ticket wallet..." />
+        <LoadingState message="Loading invitations..." />
       ) : error ? (
         <ErrorState message={error} onRetry={() => void loadTickets(false)} />
       ) : tickets.length === 0 ? (
         <EmptyState
-          title="No issued tickets yet"
-          subtitle="Free bookings issue tickets immediately; paid bookings issue tickets after payment confirmation."
+          title="No invitations yet"
+          subtitle="Free bookings issue passes immediately; paid bookings issue after verification."
         />
       ) : (
-        <FlatList
-          data={tickets}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.list}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => void loadTickets(true)}
-              tintColor={colors.indigo}
-            />
-          }
-          renderItem={({ item }) => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Open ticket ${item.publicReference} for ${item.event.title}`}
-              onPress={() => onSelectTicket(item.id)}
-              style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-            >
-              <View style={styles.rowBetween}>
-                <Text style={styles.ref}>{item.publicReference}</Text>
+        <>
+          <FlatList
+            data={tickets}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.list}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => void loadTickets(true)}
+                tintColor={colors.gold}
+              />
+            }
+            renderItem={({ item }) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Open ticket ${item.publicReference} for ${item.event.title}`}
+                onPress={() => onSelectTicket(item.id)}
+                style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+              >
+                <View style={styles.rowLeft}>
+                  <Text style={styles.eventTitle}>{item.event.title}</Text>
+                  <Text style={styles.ticketType}>
+                    {item.ticketType.name} · {item.publicReference}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {formatShortDate(item.event.startsAt)} · {formatTimeOnly(item.event.startsAt)} ·{' '}
+                    {item.event.venueName}
+                  </Text>
+                </View>
                 <StatusBadge label={item.status} tone={getStatusTone(item.status)} />
-              </View>
-              <Text style={styles.eventTitle}>{item.event.title}</Text>
-              <Text style={styles.ticketType}>{item.ticketType.name}</Text>
-              <Text style={styles.meta}>
-                {formatEventDate(item.event.startsAt)} · {item.event.venueName}
-              </Text>
-            </Pressable>
-          )}
-        />
+              </Pressable>
+            )}
+          />
+          {nextTicket ? (
+            <View style={styles.bottomCtaWrap}>
+              <Button
+                label="Open next invitation"
+                onPress={() => onSelectTicket(nextTicket.id)}
+              />
+            </View>
+          ) : null}
+        </>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
   header: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+  },
+  eyebrow: {
+    fontFamily: fonts.serifMedium,
+    fontSize: 16,
+    color: colors.gold,
+    marginBottom: 4,
+  },
+  title: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 32,
+    color: colors.ivory,
+  },
+  subtitle: {
+    fontSize: 13,
+    color: colors.mutedSage,
+    marginTop: 4,
+  },
+  list: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xxl,
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    gap: spacing.md,
+  },
+  pressed: { opacity: 0.72 },
+  rowLeft: { flex: 1, gap: 4 },
+  eventTitle: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 21,
+    color: colors.ivory,
+  },
+  ticketType: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.gold,
+  },
+  meta: {
+    fontSize: 12,
+    color: colors.mutedSage,
+  },
+  bottomCtaWrap: {
+    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.obsidianBottom,
   },
-  title: { fontSize: 20, fontWeight: '800', color: colors.navy },
-  subtitle: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  list: { padding: spacing.lg, gap: spacing.md },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  pressed: { opacity: 0.9 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  ref: { fontSize: 13, fontWeight: '800', color: colors.indigo },
-  eventTitle: { fontSize: 17, fontWeight: '700', color: colors.navy, marginTop: spacing.xs },
-  ticketType: { fontSize: 13, fontWeight: '600', color: colors.teal, marginTop: 2 },
-  meta: { fontSize: 12, color: colors.textMuted, marginTop: spacing.xs },
 });

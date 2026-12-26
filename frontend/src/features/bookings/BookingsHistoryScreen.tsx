@@ -6,7 +6,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/StateView
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { formatEventDate, formatMoney, radii, spacing } from '../../theme/tokens';
+import { fonts, formatMoney, formatShortDate, spacing } from '../../theme/tokens';
 
 interface BookingsHistoryScreenProps {
   onSelectBooking: (bookingId: string) => void;
@@ -52,9 +52,9 @@ export function BookingsHistoryScreen({
   if (!accessToken) {
     return (
       <EmptyState
-        title="Sign in to view your bookings"
-        subtitle="Track pending reservations, manual payment status, and confirmed orders."
-        actionLabel="Sign In"
+        title="Sign in for reservations"
+        subtitle="Track pending reservations, payment confirmations, and completed orders."
+        actionLabel="Sign in"
         onAction={onRequireAuth}
       />
     );
@@ -63,7 +63,8 @@ export function BookingsHistoryScreen({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>My Bookings</Text>
+        <Text style={styles.eyebrow}>GatePass</Text>
+        <Text style={styles.title}>Booking history</Text>
       </View>
 
       {loading ? (
@@ -73,7 +74,7 @@ export function BookingsHistoryScreen({
       ) : bookings.length === 0 ? (
         <EmptyState
           title="No bookings yet"
-          subtitle="Book tickets from the Discover tab to see your reservations here."
+          subtitle="Reserve places from Discover to see your reservations here."
         />
       ) : (
         <FlatList
@@ -84,21 +85,22 @@ export function BookingsHistoryScreen({
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void loadBookings(true)}
-              tintColor={colors.indigo}
+              tintColor={colors.gold}
             />
           }
           renderItem={({ item }) => (
             <Pressable
               onPress={() => onSelectBooking(item.id)}
-              style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             >
-              <View style={styles.rowBetween}>
-                <Text style={styles.ref}>{item.bookingReference}</Text>
-                <StatusBadge label={item.status} tone={getStatusTone(item.status)} />
+              <View style={styles.rowLeft}>
+                <Text style={styles.eventTitle}>{item.event.title}</Text>
+                <Text style={styles.meta}>
+                  {formatShortDate(item.event.startsAt)} · {item.bookingReference}
+                </Text>
+                <Text style={styles.amount}>{formatMoney(item.totalMinor, item.currency)}</Text>
               </View>
-              <Text style={styles.eventTitle}>{item.event.title}</Text>
-              <Text style={styles.meta}>{formatEventDate(item.event.startsAt)}</Text>
-              <Text style={styles.total}>{formatMoney(item.totalMinor, item.currency)}</Text>
+              <StatusBadge label={item.status} tone={getStatusTone(item.status)} />
             </Pressable>
           )}
         />
@@ -108,27 +110,53 @@ export function BookingsHistoryScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
   header: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
   },
-  title: { fontSize: 20, fontWeight: '800', color: colors.navy },
-  list: { padding: spacing.lg, gap: spacing.md },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+  eyebrow: {
+    fontFamily: fonts.serifMedium,
+    fontSize: 16,
+    color: colors.gold,
+    marginBottom: 4,
   },
-  pressed: { opacity: 0.9 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  ref: { fontSize: 13, fontWeight: '800', color: colors.indigo },
-  eventTitle: { fontSize: 16, fontWeight: '700', color: colors.navy, marginTop: spacing.xs },
-  meta: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  total: { fontSize: 15, fontWeight: '700', color: colors.navy, marginTop: spacing.sm },
+  title: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 32,
+    color: colors.ivory,
+  },
+  list: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xxl,
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    gap: spacing.md,
+  },
+  pressed: { opacity: 0.72 },
+  rowLeft: { flex: 1, gap: 4 },
+  eventTitle: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 21,
+    color: colors.ivory,
+  },
+  meta: {
+    fontSize: 13,
+    color: colors.mutedSage,
+  },
+  amount: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.goldLight,
+    marginTop: 2,
+  },
 });

@@ -14,9 +14,9 @@ import { LoadingState } from '../../components/StateView';
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { formatEventDate, formatMoney, radii, spacing } from '../../theme/tokens';
+import { fonts, formatEventDate, formatMoney, radii, spacing } from '../../theme/tokens';
 
-type ManageTab = 'overview' | 'tickets' | 'payments' | 'staff' | 'analytics';
+type ManageTab = 'overview' | 'payments' | 'tickets' | 'staff' | 'analytics';
 
 interface OrganizerEventManageScreenProps {
   event: OrganizerEventItem;
@@ -114,7 +114,7 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
     try {
       const updated = await organizerApi.publishEvent(accessToken, event.id);
       setStatus(updated.status);
-      setFeedback('Event published and is now live in public discovery!');
+      setFeedback('Event published and is now live in public discovery.');
     } catch (err) {
       if (err instanceof ApiClientError && Array.isArray(err.details)) {
         setError(`${err.message}: ${(err.details as string[]).join('; ')}`);
@@ -159,7 +159,7 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
         paymentAccountName: payoutAccountName.trim(),
         paymentAccountNumber: payoutAccountNumber.trim(),
       });
-      setFeedback('Payout account updated! Attendees will now see this account number.');
+      setFeedback('Payout account updated. Guests will now see this account number.');
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not update payout account.');
     } finally {
@@ -191,7 +191,7 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
         currency: ttCurrency.trim().toUpperCase(),
         quantityTotal,
       });
-      setFeedback(`Added ticket type "${ttName.trim()}".`);
+      setFeedback(`Added ticket category "${ttName.trim()}".`);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not add ticket type.');
     } finally {
@@ -216,7 +216,7 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
         'Verified attendee payment screenshot',
       );
       setFeedback(
-        `Approved ${p.booking.bookingReference}! Issued ${res.issuedTicketCount} QR ticket(s).`,
+        `Approved ${p.booking.bookingReference}. Issued ${res.issuedTicketCount} QR ticket(s).`,
       );
       await loadPayments();
     } catch (err) {
@@ -254,7 +254,7 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
     try {
       await organizerApi.assignStaff(accessToken, event.id, staffEmail.trim());
       setStaffEmail('');
-      setFeedback('Staff member assigned.');
+      setFeedback('Entry staff assigned.');
       await loadStaff();
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not assign staff.');
@@ -294,7 +294,7 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
       );
       setPaymentId('');
       setEvidenceRef('');
-      setFeedback(`Payment confirmed! Issued ${res.issuedTicketCount} ticket(s).`);
+      setFeedback(`Payment confirmed. Issued ${res.issuedTicketCount} ticket(s).`);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not confirm payment.');
     } finally {
@@ -305,8 +305,8 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
   return (
     <View style={styles.container}>
       <View style={styles.navBar}>
-        <Pressable onPress={onBack} style={styles.backBtn}>
-          <Text style={styles.backText}>← Back</Text>
+        <Pressable onPress={onBack} style={styles.backBtn} hitSlop={10}>
+          <Text style={styles.backArrow}>←</Text>
         </Pressable>
         <Text style={styles.navTitle} numberOfLines={1}>
           {event.title}
@@ -333,10 +333,10 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
         ))}
       </ScrollView>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {feedback ? (
-          <View style={styles.successBanner}>
-            <Text style={styles.successText}>{feedback}</Text>
+          <View style={styles.infoBanner}>
+            <Text style={styles.infoBannerText}>{feedback}</Text>
           </View>
         ) : null}
         {error ? (
@@ -348,10 +348,10 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
         {subTab === 'overview' ? (
           <>
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Lifecycle Controls</Text>
+              <Text style={styles.sectionTitle}>Lifecycle controls</Text>
               {status === 'DRAFT' ? (
                 <Button
-                  label="Publish Event"
+                  label="Publish event"
                   onPress={() => void handlePublish()}
                   loading={busy}
                 />
@@ -359,25 +359,29 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
               {status === 'PUBLISHED' ? (
                 <>
                   <Input
-                    label="Cancellation Reason"
+                    label="Cancellation reason"
                     placeholder="Reason for cancelling this event..."
                     value={cancelReason}
                     onChangeText={setCancelReason}
                   />
                   <Button
-                    label="Cancel Event"
+                    label="Cancel event"
                     variant="danger"
                     onPress={() => void handleCancelEvent()}
                     loading={busy}
                   />
                 </>
-              ) : null}
+              ) : (
+                status !== 'DRAFT' && (
+                  <Text style={styles.helper}>Event is currently in {status.toLowerCase()} state.</Text>
+                )
+              )}
             </View>
 
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Attendee Payment Account</Text>
+              <Text style={styles.sectionTitle}>Attendee payment account</Text>
               <Text style={styles.helper}>
-                This bank or mobile money account number is displayed to attendees on checkout.
+                Displayed to attendees when paying via bank transfer or Telebirr.
               </Text>
               <Input
                 label="Bank / Wallet"
@@ -385,39 +389,39 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
                 onChangeText={setPayoutChannel}
               />
               <Input
-                label="Account Holder Name"
+                label="Account holder name"
                 placeholder="e.g. Addis Events Collective"
                 value={payoutAccountName}
                 onChangeText={setPayoutAccountName}
               />
               <Input
-                label="Account Number / Phone"
+                label="Account number / phone"
                 placeholder="e.g. 1000123456789"
                 value={payoutAccountNumber}
                 onChangeText={setPayoutAccountNumber}
               />
               <Button
-                label="Save Payout Account"
+                label="Save payout account"
                 onPress={() => void handleSavePayoutAccount()}
                 loading={busy}
               />
             </View>
 
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Direct Payment Confirmation (By ID)</Text>
+              <Text style={styles.sectionTitle}>Direct confirmation by ID</Text>
               <Text style={styles.helper}>
-                Use the Payments tab above to review uploaded screenshots in 1 tap, or confirm by ID below.
+                Use the Payments tab to inspect receipt screenshots, or confirm a payment ID directly.
               </Text>
               <Input label="Payment ID" value={paymentId} onChangeText={setPaymentId} />
               <Input
-                label="Evidence / Receipt Reference"
+                label="Evidence / receipt reference"
                 placeholder="BANK-TXN-..."
                 value={evidenceRef}
                 onChangeText={setEvidenceRef}
               />
               <Input label="Reason" value={confirmReason} onChangeText={setConfirmReason} />
               <Button
-                label="Confirm Payment & Issue Tickets"
+                label="Confirm payment & issue tickets"
                 onPress={() => void handleManualConfirm()}
                 loading={busy}
               />
@@ -429,16 +433,16 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
           loadingTab ? (
             <LoadingState message="Loading attendee payments & screenshots..." />
           ) : (
-            <View style={{ gap: spacing.md }}>
+            <View style={styles.stackMd}>
               <Button
-                label="Refresh Payments"
+                label="Refresh payments"
                 variant="secondary"
                 onPress={() => void loadPayments()}
               />
               {payments.length === 0 ? (
                 <View style={styles.card}>
                   <Text style={styles.helper}>
-                    No payment attempts yet. When attendees book paid tickets and upload screenshots, they appear here.
+                    No payment attempts yet. When attendees book paid tickets and attach screenshots, they appear here.
                   </Text>
                 </View>
               ) : (
@@ -460,7 +464,7 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
 
                       {proof ? (
                         <View style={styles.proofBox}>
-                          <StatusBadge label="SCREENSHOT ATTACHED" tone="info" />
+                          <Text style={styles.proofBadge}>Screenshot attached</Text>
                           {proof.transactionReference ? (
                             <Text style={styles.proofText}>
                               Tx Ref: {proof.transactionReference}
@@ -485,10 +489,10 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
                       {p.status === 'PENDING' ? (
                         <View style={styles.reviewActions}>
                           <Button
-                            label="Approve & Issue Tickets"
+                            label="Approve & issue"
                             onPress={() => void handleApproveQueuePayment(p)}
                             loading={busy}
-                            style={{ flex: 1 }}
+                            style={styles.flexOne}
                           />
                           <Button
                             label="Reject"
@@ -508,8 +512,8 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
 
         {subTab === 'tickets' ? (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Add Ticket Category</Text>
-            <Input label="Category Name" value={ttName} onChangeText={setTtName} />
+            <Text style={styles.sectionTitle}>New ticket category</Text>
+            <Input label="Category name" value={ttName} onChangeText={setTtName} />
             <Input
               label="Price (Major units, e.g. 500 for 500 ETB, 0 for Free)"
               value={ttPriceMajor}
@@ -518,13 +522,13 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
             />
             <Input label="Currency (ISO 3-letter)" value={ttCurrency} onChangeText={setTtCurrency} />
             <Input
-              label="Total Quantity"
+              label="Total quantity"
               value={ttQty}
               onChangeText={setTtQty}
               keyboardType="number-pad"
             />
             <Button
-              label="Add Ticket Type"
+              label="Add ticket category"
               onPress={() => void handleAddTicketType()}
               loading={busy}
             />
@@ -533,9 +537,9 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
 
         {subTab === 'staff' ? (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Assign Entry Staff</Text>
+            <Text style={styles.sectionTitle}>Assign entry staff</Text>
             <Input
-              label="Staff User Email"
+              label="Staff user email"
               placeholder="staff@gatepass.local"
               value={staffEmail}
               onChangeText={setStaffEmail}
@@ -543,13 +547,13 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
               keyboardType="email-address"
             />
             <Button
-              label="Assign Staff"
+              label="Assign staff"
               onPress={() => void handleAssignStaff()}
               loading={busy}
             />
 
-            <Text style={[styles.sectionTitle, { marginTop: spacing.lg }]}>
-              Active Assigned Staff ({staffList.length})
+            <Text style={[styles.sectionTitle, styles.mtLg]}>
+              Active assigned staff ({staffList.length})
             </Text>
             {loadingTab ? (
               <LoadingState message="Loading staff..." />
@@ -558,7 +562,7 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
             ) : (
               staffList.map((s) => (
                 <View key={s.id} style={styles.staffRow}>
-                  <View style={{ flex: 1 }}>
+                  <View style={styles.flexOne}>
                     <Text style={styles.staffName}>{s.user.displayName}</Text>
                     <Text style={styles.helper}>{s.user.email}</Text>
                   </View>
@@ -578,8 +582,8 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
           loadingTab || !analytics ? (
             <LoadingState message="Loading analytics..." />
           ) : (
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Attendance & Sales Summary</Text>
+            <View style={styles.stackMd}>
+              <Text style={styles.sectionTitle}>Attendance & sales summary</Text>
               <View style={styles.metricsGrid}>
                 <View style={styles.metricBox}>
                   <Text style={styles.metricVal}>{analytics.inventory.totalSold}</Text>
@@ -590,22 +594,20 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
                   <Text style={styles.metricLbl}>Remaining</Text>
                 </View>
                 <View style={styles.metricBox}>
-                  <Text style={[styles.metricVal, { color: colors.teal }]}>
+                  <Text style={[styles.metricVal, styles.goldMetric]}>
                     {analytics.attendance.totalCheckIns}
                   </Text>
-                  <Text style={styles.metricLbl}>Checked In</Text>
+                  <Text style={styles.metricLbl}>Checked in</Text>
                 </View>
                 <View style={styles.metricBox}>
-                  <Text style={[styles.metricVal, { color: colors.indigo }]}>
+                  <Text style={[styles.metricVal, styles.goldMetric]}>
                     {analytics.attendance.attendanceRatePercent}%
                   </Text>
                   <Text style={styles.metricLbl}>Attendance</Text>
                 </View>
               </View>
 
-              <Text style={[styles.sectionTitle, { marginTop: spacing.lg }]}>
-                Ticket Categories
-              </Text>
+              <Text style={[styles.sectionTitle, styles.mtLg]}>Ticket categories</Text>
               {analytics.ticketTypes.map((tt) => (
                 <View key={tt.id} style={styles.ttRow}>
                   <Text style={styles.staffName}>{tt.name}</Text>
@@ -624,114 +626,181 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
   navBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
     gap: spacing.sm,
   },
-  backBtn: { paddingVertical: 4 },
-  backText: { fontSize: 15, fontWeight: '600', color: colors.indigo },
-  navTitle: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.navy },
+  backBtn: { paddingVertical: 4, paddingRight: 8 },
+  backArrow: { fontSize: 22, color: colors.gold },
+  navTitle: {
+    flex: 1,
+    fontFamily: fonts.serifRegular,
+    fontSize: 22,
+    color: colors.ivory,
+  },
   tabScroll: {
     flexGrow: 0,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
   },
   tabRow: {
     flexDirection: 'row',
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.lg,
   },
-  subTab: { paddingHorizontal: spacing.md, paddingVertical: spacing.md, alignItems: 'center' },
-  subTabActive: { borderBottomWidth: 2, borderColor: colors.indigo },
-  subTabText: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
-  subTabTextActive: { color: colors.indigo, fontWeight: '700' },
-  content: { padding: spacing.lg, gap: spacing.md },
+  subTab: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+  },
+  subTabActive: {
+    borderBottomWidth: 2,
+    borderColor: colors.gold,
+  },
+  subTabText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.mutedSage,
+  },
+  subTabTextActive: {
+    color: colors.goldLight,
+    fontWeight: '600',
+  },
+  content: {
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xxl,
+    gap: spacing.md,
+  },
+  stackMd: { gap: spacing.md },
+  flexOne: { flex: 1 },
+  mtLg: { marginTop: spacing.lg },
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
+    backgroundColor: colors.surfaceInput,
+    borderRadius: radii.sm,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
+    gap: spacing.sm,
   },
+  sectionTitle: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 23,
+    color: colors.ivory,
+  },
+  helper: {
+    fontSize: 13,
+    color: colors.mutedSage,
+    lineHeight: 19,
+  },
+  infoBanner: {
+    backgroundColor: 'rgba(223, 193, 120, 0.12)',
+    padding: spacing.md,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+  },
+  infoBannerText: { color: colors.goldLight, fontSize: 13 },
+  errorBanner: {
+    backgroundColor: 'rgba(217, 108, 108, 0.14)',
+    padding: spacing.md,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+  },
+  errorText: { color: '#F5B8B8', fontSize: 13 },
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.xs,
+    gap: spacing.sm,
   },
-  ref: { fontSize: 14, fontWeight: '800', color: colors.indigo },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: colors.navy, marginBottom: spacing.sm },
-  helper: { fontSize: 12, color: colors.textMuted, marginBottom: spacing.sm },
+  ref: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.gold,
+    letterSpacing: 0.6,
+  },
+  staffName: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 20,
+    color: colors.ivory,
+  },
   proofBox: {
-    marginTop: spacing.sm,
-    marginBottom: spacing.md,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.background,
+    backgroundColor: colors.obsidianBottom,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.goldBorder,
+    borderRadius: radii.sm,
+    padding: spacing.md,
+    gap: 4,
   },
-  proofText: { fontSize: 13, fontWeight: '600', color: colors.navy, marginTop: spacing.xs },
+  proofBadge: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: colors.gold,
+  },
+  proofText: { fontSize: 12, color: colors.ivory },
   proofImage: {
     width: '100%',
-    height: 240,
-    borderRadius: radii.md,
-    marginTop: spacing.sm,
-    backgroundColor: '#F1F5F9',
+    height: 190,
+    borderRadius: radii.sm,
+    marginTop: spacing.xs,
   },
   reviewActions: {
     flexDirection: 'row',
     gap: spacing.sm,
-    marginTop: spacing.sm,
+    marginTop: spacing.xs,
   },
-  successBanner: {
-    backgroundColor: '#ECFDF5',
-    padding: spacing.md,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
-  },
-  successText: { color: colors.teal, fontSize: 13, fontWeight: '600' },
-  errorBanner: {
-    backgroundColor: '#FEF2F2',
-    padding: spacing.md,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: '#FECACA',
-  },
-  errorText: { color: colors.red, fontSize: 13, fontWeight: '600' },
   staffRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: spacing.sm,
-    borderTopWidth: 1,
-    borderColor: colors.border,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    gap: spacing.md,
   },
-  staffName: { fontSize: 14, fontWeight: '700', color: colors.navy },
-  revokeBtn: { minHeight: 36, paddingHorizontal: spacing.md, paddingVertical: 4 },
-  metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  revokeBtn: {
+    minHeight: 38,
+    paddingHorizontal: spacing.md,
+  },
+  metricsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
   metricBox: {
     width: '48%',
-    backgroundColor: colors.background,
-    borderRadius: radii.md,
-    padding: spacing.md,
+    backgroundColor: colors.surfaceInput,
+    borderRadius: radii.sm,
     borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
+    borderColor: colors.borderSubtle,
+    padding: spacing.md,
   },
-  metricVal: { fontSize: 22, fontWeight: '800', color: colors.navy },
-  metricLbl: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  metricVal: {
+    fontFamily: fonts.serifMedium,
+    fontSize: 28,
+    color: colors.ivory,
+  },
+  goldMetric: {
+    color: colors.gold,
+  },
+  metricLbl: {
+    fontSize: 12,
+    color: colors.mutedSage,
+    marginTop: 2,
+  },
   ttRow: {
-    paddingVertical: spacing.sm,
-    borderTopWidth: 1,
-    borderColor: colors.border,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    gap: 4,
   },
 });

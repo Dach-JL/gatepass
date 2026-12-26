@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/StateView
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { formatEventDate, radii, spacing } from '../../theme/tokens';
+import { fonts, formatShortDate, radii, spacing } from '../../theme/tokens';
 
 interface OrganizerEventsScreenProps {
   onSelectEvent: (event: OrganizerEventItem) => void;
@@ -49,30 +49,35 @@ export function OrganizerEventsScreen({
 
   const publishedCount = events.filter((e) => e.status === 'PUBLISHED').length;
   const draftCount = events.filter((e) => e.status === 'DRAFT').length;
+  const totalCapacity = events.reduce((sum, e) => sum + e.capacity, 0);
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerRow}>
           <View>
-            <Text style={styles.title}>Organizer Hub</Text>
-            <Text style={styles.subtitle}>Manage events, tickets, staff & attendance</Text>
+            <Text style={styles.eyebrow}>Organizer</Text>
+            <Text style={styles.title}>Overview</Text>
           </View>
-          <Button label="+ New Event" onPress={onCreateEvent} style={styles.newBtn} />
+          <Button label="Create event" onPress={onCreateEvent} style={styles.newBtn} />
         </View>
 
-        <View style={styles.kpiRow}>
+        <View style={styles.kpiGrid}>
           <View style={styles.kpiCard}>
             <Text style={styles.kpiValue}>{events.length}</Text>
-            <Text style={styles.kpiLabel}>Total</Text>
+            <Text style={styles.kpiLabel}>Events</Text>
           </View>
           <View style={styles.kpiCard}>
-            <Text style={[styles.kpiValue, { color: colors.teal }]}>{publishedCount}</Text>
+            <Text style={[styles.kpiValue, styles.kpiGold]}>{publishedCount}</Text>
             <Text style={styles.kpiLabel}>Published</Text>
           </View>
           <View style={styles.kpiCard}>
-            <Text style={[styles.kpiValue, { color: colors.amber }]}>{draftCount}</Text>
+            <Text style={styles.kpiValue}>{draftCount}</Text>
             <Text style={styles.kpiLabel}>Drafts</Text>
+          </View>
+          <View style={styles.kpiCard}>
+            <Text style={styles.kpiValue}>{totalCapacity}</Text>
+            <Text style={styles.kpiLabel}>Total places</Text>
           </View>
         </View>
       </View>
@@ -84,8 +89,8 @@ export function OrganizerEventsScreen({
       ) : events.length === 0 ? (
         <EmptyState
           title="No events yet"
-          subtitle="Create your first draft event, add ticket types, and publish."
-          actionLabel="Create Draft Event"
+          subtitle="Create your first draft event, add ticket categories, and publish."
+          actionLabel="Create event"
           onAction={onCreateEvent}
         />
       ) : (
@@ -93,31 +98,26 @@ export function OrganizerEventsScreen({
           data={events}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
+          ListHeaderComponent={<Text style={styles.listHeaderLabel}>My events</Text>}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void load(true)}
-              tintColor={colors.indigo}
+              tintColor={colors.gold}
             />
           }
           renderItem={({ item }) => (
             <Pressable
               onPress={() => onSelectEvent(item)}
-              style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             >
-              <View style={styles.rowBetween}>
-                <StatusBadge label={item.status} tone={getStatusTone(item.status)} />
-                <Text style={styles.meta}>{formatEventDate(item.startsAt)}</Text>
+              <View style={styles.rowLeft}>
+                <Text style={styles.eventTitle}>{item.title}</Text>
+                <Text style={styles.meta}>
+                  {formatShortDate(item.startsAt)} · {item.city} · Cap {item.capacity}
+                </Text>
               </View>
-              <Text style={styles.eventTitle}>{item.title}</Text>
-              <Text style={styles.meta}>
-                {item.venueName} · {item.city} · Cap {item.capacity}
-              </Text>
-              <View style={styles.statsRow}>
-                <Text style={styles.statText}>Tickets: {item._count.tickets}</Text>
-                <Text style={styles.statText}>Bookings: {item._count.bookings}</Text>
-                <Text style={styles.statText}>Check-ins: {item._count.checkIns}</Text>
-              </View>
+              <StatusBadge label={item.status} tone={getStatusTone(item.status)} />
             </Pressable>
           )}
         />
@@ -127,49 +127,92 @@ export function OrganizerEventsScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
   header: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
   },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 20, fontWeight: '800', color: colors.navy },
-  subtitle: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  newBtn: { minHeight: 40, paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
-  kpiRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
-  kpiCard: {
-    flex: 1,
-    backgroundColor: colors.background,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-  },
-  kpiValue: { fontSize: 20, fontWeight: '800', color: colors.navy },
-  kpiLabel: { fontSize: 11, fontWeight: '600', color: colors.textMuted, marginTop: 2 },
-  list: { padding: spacing.lg, gap: spacing.md },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  pressed: { opacity: 0.9 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  eventTitle: { fontSize: 17, fontWeight: '700', color: colors.navy, marginTop: spacing.sm },
-  meta: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
-  statsRow: {
+  headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
-    borderColor: colors.border,
+    alignItems: 'center',
+    gap: spacing.md,
   },
-  statText: { fontSize: 12, fontWeight: '600', color: colors.navy },
+  eyebrow: {
+    fontFamily: fonts.serifMedium,
+    fontSize: 16,
+    color: colors.gold,
+  },
+  title: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 32,
+    color: colors.ivory,
+  },
+  newBtn: {
+    minHeight: 42,
+    paddingHorizontal: spacing.md,
+  },
+  kpiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  kpiCard: {
+    width: '48%',
+    backgroundColor: colors.surfaceInput,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    padding: spacing.md,
+  },
+  kpiValue: {
+    fontFamily: fonts.serifMedium,
+    fontSize: 28,
+    color: colors.ivory,
+  },
+  kpiGold: {
+    color: colors.gold,
+  },
+  kpiLabel: {
+    fontSize: 12,
+    color: colors.mutedSage,
+    marginTop: 2,
+  },
+  list: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xxl,
+  },
+  listHeaderLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: colors.gold,
+    marginTop: spacing.lg,
+    marginBottom: spacing.xs,
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    gap: spacing.md,
+  },
+  pressed: { opacity: 0.72 },
+  rowLeft: { flex: 1, gap: 4 },
+  eventTitle: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 21,
+    color: colors.ivory,
+  },
+  meta: {
+    fontSize: 12,
+    color: colors.mutedSage,
+  },
 });

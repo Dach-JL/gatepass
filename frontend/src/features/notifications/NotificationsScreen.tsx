@@ -5,7 +5,7 @@ import { notificationsApi, type NotificationItem } from '../../api/endpoints';
 import { EmptyState, ErrorState, LoadingState } from '../../components/StateView';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { formatEventDate, radii, spacing } from '../../theme/tokens';
+import { fonts, formatEventDate, spacing } from '../../theme/tokens';
 
 interface NotificationsScreenProps {
   onBack: () => void;
@@ -56,8 +56,8 @@ export function NotificationsScreen({ onBack }: NotificationsScreenProps) {
   return (
     <View style={styles.container}>
       <View style={styles.navBar}>
-        <Pressable onPress={onBack} style={styles.backBtn}>
-          <Text style={styles.backText}>← Back</Text>
+        <Pressable onPress={onBack} style={styles.backBtn} hitSlop={10}>
+          <Text style={styles.backArrow}>←</Text>
         </Pressable>
         <Text style={styles.navTitle}>Notifications</Text>
         <View style={styles.navSpacer} />
@@ -70,7 +70,7 @@ export function NotificationsScreen({ onBack }: NotificationsScreenProps) {
       ) : items.length === 0 ? (
         <EmptyState
           title="No notifications yet"
-          subtitle="Booking confirmations and event status updates appear here."
+          subtitle="Reservation confirmations and event updates appear here."
         />
       ) : (
         <FlatList
@@ -81,13 +81,13 @@ export function NotificationsScreen({ onBack }: NotificationsScreenProps) {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void load(true)}
-              tintColor={colors.indigo}
+              tintColor={colors.gold}
             />
           }
           renderItem={({ item }) => (
             <Pressable
               onPress={() => !item.readAt && void handleMarkRead(item.id)}
-              style={[styles.card, !item.readAt && styles.unreadCard]}
+              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             >
               <View style={styles.rowBetween}>
                 <Text style={styles.title}>{item.title}</Text>
@@ -104,33 +104,61 @@ export function NotificationsScreen({ onBack }: NotificationsScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
   navBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
   },
   backBtn: { paddingVertical: 4, paddingRight: 12 },
-  backText: { fontSize: 15, fontWeight: '600', color: colors.indigo },
-  navTitle: { fontSize: 16, fontWeight: '700', color: colors.navy },
-  navSpacer: { width: 56 },
-  list: { padding: spacing.lg, gap: spacing.sm },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+  backArrow: { fontSize: 22, color: colors.gold },
+  navTitle: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 24,
+    color: colors.ivory,
   },
-  unreadCard: { borderColor: colors.indigo, backgroundColor: '#F5F7FF' },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 15, fontWeight: '700', color: colors.navy },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.indigo },
-  body: { fontSize: 13, color: colors.navy, marginTop: 4, lineHeight: 19 },
-  date: { fontSize: 11, color: colors.textMuted, marginTop: spacing.xs },
+  navSpacer: { width: 32 },
+  list: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xxl,
+  },
+  row: {
+    paddingVertical: spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    gap: 5,
+  },
+  pressed: { opacity: 0.72 },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  title: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 20,
+    color: colors.ivory,
+    flex: 1,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.gold,
+  },
+  body: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.mutedSage,
+  },
+  date: {
+    fontSize: 12,
+    color: colors.gold,
+    marginTop: 2,
+  },
 });

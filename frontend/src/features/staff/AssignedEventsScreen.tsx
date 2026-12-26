@@ -4,10 +4,9 @@ import { ApiClientError } from '../../api/client';
 import { staffApi, type StaffAssignedEvent } from '../../api/endpoints';
 import { Button } from '../../components/Button';
 import { EmptyState, ErrorState, LoadingState } from '../../components/StateView';
-import { StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { formatEventDate, radii, spacing } from '../../theme/tokens';
+import { fonts, formatShortDate, formatTimeOnly, spacing } from '../../theme/tokens';
 
 interface AssignedEventsScreenProps {
   onOpenScanner: (event: StaffAssignedEvent) => void;
@@ -50,8 +49,9 @@ export function AssignedEventsScreen({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Assigned Events</Text>
-        <Text style={styles.subtitle}>Select an assigned event to validate entry QR codes</Text>
+        <Text style={styles.eyebrow}>Entry staff</Text>
+        <Text style={styles.title}>Your doors</Text>
+        <Text style={styles.subtitle}>Select an assigned event to validate guest invitations</Text>
       </View>
 
       {loading ? (
@@ -60,7 +60,7 @@ export function AssignedEventsScreen({
         <ErrorState message={error} onRetry={() => void load(false)} />
       ) : events.length === 0 ? (
         <EmptyState
-          title="No assigned events"
+          title="No assigned doors"
           subtitle="Ask your event organizer to assign your account as entry staff."
           actionLabel="Refresh"
           onAction={() => void load(true)}
@@ -74,30 +74,30 @@ export function AssignedEventsScreen({
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void load(true)}
-              tintColor={colors.indigo}
+              tintColor={colors.gold}
             />
           }
           renderItem={({ item }) => (
-            <View style={styles.card}>
-              <View style={styles.rowBetween}>
-                <StatusBadge label="ASSIGNED" tone="success" />
-                <Text style={styles.meta}>{formatEventDate(item.startsAt)}</Text>
+            <View style={styles.row}>
+              <View style={styles.rowTop}>
+                <Text style={styles.eventTitle}>{item.title}</Text>
+                <Text style={styles.assignedTag}>Assigned</Text>
               </View>
-              <Text style={styles.eventTitle}>{item.title}</Text>
               <Text style={styles.meta}>
-                {item.venueName} · {item.city}
+                {formatShortDate(item.startsAt)} · {formatTimeOnly(item.startsAt)} ·{' '}
+                {item.venueName}, {item.city}
               </Text>
               <Text style={styles.progressText}>
-                Checked in: {item._count.checkIns} / {item._count.tickets} issued
+                Admitted {item._count.checkIns} of {item._count.tickets} issued
               </Text>
               <View style={styles.actionsRow}>
                 <Button
-                  label="Open QR Scanner"
+                  label="Open scanner"
                   onPress={() => onOpenScanner(item)}
                   style={styles.flexBtn}
                 />
                 <Button
-                  label="Scan History"
+                  label="Scan history"
                   variant="secondary"
                   onPress={() => onOpenHistory(item)}
                   style={styles.flexBtn}
@@ -112,33 +112,71 @@ export function AssignedEventsScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
   header: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
   },
-  title: { fontSize: 20, fontWeight: '800', color: colors.navy },
-  subtitle: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  list: { padding: spacing.lg, gap: spacing.md },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+  eyebrow: {
+    fontFamily: fonts.serifMedium,
+    fontSize: 16,
+    color: colors.gold,
+    marginBottom: 4,
   },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  eventTitle: { fontSize: 18, fontWeight: '700', color: colors.navy, marginTop: spacing.sm },
-  meta: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
+  title: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 32,
+    color: colors.ivory,
+  },
+  subtitle: {
+    fontSize: 13,
+    color: colors.mutedSage,
+    marginTop: 4,
+  },
+  list: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xxl,
+  },
+  row: {
+    paddingVertical: spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    gap: 5,
+  },
+  rowTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  eventTitle: {
+    flex: 1,
+    fontFamily: fonts.serifRegular,
+    fontSize: 22,
+    color: colors.ivory,
+  },
+  assignedTag: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.gold,
+  },
+  meta: {
+    fontSize: 13,
+    color: colors.mutedSage,
+  },
   progressText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.teal,
-    marginTop: spacing.sm,
+    fontWeight: '500',
+    color: colors.goldLight,
+    marginTop: 2,
   },
-  actionsRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  actionsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
   flexBtn: { flex: 1 },
 });

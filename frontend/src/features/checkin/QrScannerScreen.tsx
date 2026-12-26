@@ -2,13 +2,15 @@ import { ErrorCode } from '@gatepass/shared';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Path, Svg } from 'react-native-svg';
 import { ApiClientError } from '../../api/client';
 import { staffApi, type StaffAssignedEvent } from '../../api/endpoints';
+import { LuxuryMedallion } from '../../components/ArchMotif';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { radii, spacing } from '../../theme/tokens';
+import { fonts, radii, spacing } from '../../theme/tokens';
 
 type ScanOutcomeKind =
   | 'ACCEPTED'
@@ -22,6 +24,8 @@ interface ScanOutcome {
   kind: ScanOutcomeKind;
   headline: string;
   detail: string;
+  ticketTypeName?: string;
+  publicReference?: string;
 }
 
 interface QrScannerScreenProps {
@@ -35,6 +39,7 @@ export function QrScannerScreen({ event, onBack }: QrScannerScreenProps) {
   const [validating, setValidating] = useState(false);
   const [outcome, setOutcome] = useState<ScanOutcome | null>(null);
   const [manualMode, setManualMode] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
   const [manualCredential, setManualCredential] = useState('');
 
   const submitCredential = useCallback(
@@ -50,47 +55,49 @@ export function QrScannerScreen({ event, onBack }: QrScannerScreenProps) {
         const res = await staffApi.validateCheckIn(accessToken, event.id, trimmed, 'expo-mobile');
         setOutcome({
           kind: 'ACCEPTED',
-          headline: 'ENTRY ACCEPTED',
-          detail: `${res.ticket.ticketTypeName} · ${res.ticket.publicReference}`,
+          headline: 'Welcome',
+          detail: 'Valid invitation. Admit one guest.',
+          ticketTypeName: res.ticket.ticketTypeName,
+          publicReference: res.ticket.publicReference,
         });
       } catch (err) {
         if (err instanceof ApiClientError) {
           if (err.code === 'NETWORK_ERROR' || err.statusCode === 0 || err.statusCode >= 500) {
             setOutcome({
               kind: 'NETWORK_ERROR',
-              headline: 'NETWORK / SERVER ERROR',
-              detail: 'Could not verify ticket online. Do NOT admit without organizer escalation.',
+              headline: 'Connection issue',
+              detail: 'Could not verify invitation online. Do not admit without escalation.',
             });
           } else if (err.code === ErrorCode.TICKET_ALREADY_USED) {
             setOutcome({
               kind: 'ALREADY_USED',
-              headline: 'ALREADY USED',
+              headline: 'Already used',
               detail: err.message,
             });
           } else if (err.code === ErrorCode.WRONG_EVENT) {
             setOutcome({
               kind: 'WRONG_EVENT',
-              headline: 'WRONG EVENT',
-              detail: 'This ticket belongs to a different event.',
+              headline: 'Wrong event',
+              detail: 'This invitation belongs to a different event.',
             });
           } else if (err.code === ErrorCode.EVENT_NOT_ON_SALE) {
             setOutcome({
               kind: 'CANCELLED',
-              headline: 'EVENT INACTIVE / CANCELLED',
+              headline: 'Event inactive',
               detail: err.message,
             });
           } else {
             setOutcome({
               kind: 'INVALID',
-              headline: 'INVALID TICKET',
+              headline: 'Invalid pass',
               detail: err.message,
             });
           }
         } else {
           setOutcome({
             kind: 'NETWORK_ERROR',
-            headline: 'VERIFICATION FAILED',
-            detail: 'Unexpected error while contacting server. Do NOT admit.',
+            headline: 'Verification failed',
+            detail: 'Unexpected error while checking invitation. Do not admit.',
           });
         }
       } finally {
@@ -110,30 +117,69 @@ export function QrScannerScreen({ event, onBack }: QrScannerScreenProps) {
     setManualCredential('');
   };
 
-  const bannerColor = (kind: ScanOutcomeKind): string => {
-    switch (kind) {
-      case 'ACCEPTED':
-        return colors.teal;
-      case 'ALREADY_USED':
-        return colors.amber;
-      case 'NETWORK_ERROR':
-        return colors.navy;
-      default:
-        return colors.red;
-    }
-  };
+  if (outcome) {
+    const accepted = outcome.kind === 'ACCEPTED';
+    return (
+      <View style={styles.outcomeScreen} accessibilityLiveRegion="assertive">
+        <View style={styles.topBar}>
+          <Pressable onPress={onBack} style={styles.backBtn} hitSlop={10}>
+            <Text style={styles.backArrow}>←</Text>
+          </Pressable>
+          <Text style={styles.topEyebrow} numberOfLines={1}>
+            {event.title}
+          </Text>
+          <View style={styles.topSpacer} />
+        </View>
+
+        <View style={styles.outcomeCenter}>
+          <LuxuryMedallion kind={accepted ? 'check' : 'alert'} size={96} />
+          <Text style={styles.outcomeHeadline}>{outcome.headline}</Text>
+          <Text style={styles.outcomeDetail}>{outcome.detail}</Text>
+
+          {accepted && outcome.ticketTypeName ? (
+            <View style={styles.outcomeMetaBox}>
+              <View style={styles.outcomeMetaRow}>
+                <Text style={styles.outcomeMetaLabel}>Category</Text>
+                <Text style={styles.outcomeMetaVal}>{outcome.ticketTypeName}</Text>
+              </View>
+              {outcome.publicReference ? (
+                <View style={styles.outcomeMetaRow}>
+                  <Text style={styles.outcomeMetaLabel}>Reference</Text>
+                  <Text style={styles.outcomeMetaVal}>{outcome.publicReference}</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : (
+            <Text style={styles.escalationNote}>
+              {outcome.kind === 'ALREADY_USED'
+                ? 'Escalate to the event organizer before allowing entry.'
+                : 'Verify guest identity or direct them to event support.'}
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.outcomeFooter}>
+          <Button
+            label="Scan next guest"
+            variant={accepted ? 'primary' : 'secondary'}
+            onPress={resetForNextScan}
+          />
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
       <View style={styles.topBar}>
-        <Pressable onPress={onBack} style={styles.backBtn}>
-          <Text style={styles.backText}>← Back</Text>
+        <Pressable onPress={onBack} style={styles.backBtn} hitSlop={10}>
+          <Text style={styles.backArrow}>←</Text>
         </Pressable>
         <View style={styles.topCenter}>
           <Text style={styles.eventTitle} numberOfLines={1}>
             {event.title}
           </Text>
-          <Text style={styles.topSub}>Online Server-Verified Scanner</Text>
+          <Text style={styles.topSub}>Door verification</Text>
         </View>
         <Pressable onPress={() => setManualMode((v) => !v)} style={styles.modeBtn}>
           <Text style={styles.modeText}>{manualMode ? 'Camera' : 'Manual'}</Text>
@@ -143,17 +189,17 @@ export function QrScannerScreen({ event, onBack }: QrScannerScreenProps) {
       {manualMode ? (
         <View style={styles.manualContainer}>
           <View style={styles.manualCard}>
-            <Text style={styles.manualTitle}>Manual QR Credential Entry</Text>
+            <Text style={styles.manualTitle}>Manual credential check</Text>
             <Input
-              label="Opaque Ticket Credential"
-              placeholder="Paste or type scanned credential"
+              label="Opaque invitation credential"
+              placeholder="Paste or enter scanned credential"
               value={manualCredential}
               onChangeText={setManualCredential}
               autoCapitalize="none"
               autoCorrect={false}
             />
             <Button
-              label="Validate Ticket"
+              label="Validate invitation"
               onPress={() => void submitCredential(manualCredential)}
               loading={validating}
             />
@@ -161,16 +207,16 @@ export function QrScannerScreen({ event, onBack }: QrScannerScreenProps) {
         </View>
       ) : !permission ? (
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color={colors.surface} />
+          <ActivityIndicator size="large" color={colors.gold} />
         </View>
       ) : !permission.granted ? (
         <View style={styles.centered}>
-          <Text style={styles.permTitle}>Camera Permission Required</Text>
+          <Text style={styles.permTitle}>Camera permission required</Text>
           <Text style={styles.permSub}>
-            GatePass needs camera access only while scanning event tickets.
+            GatePass uses your camera only while scanning invitations at the entrance.
           </Text>
           <Button
-            label="Grant Camera Permission"
+            label="Grant camera permission"
             onPress={() => void requestPermission()}
             style={styles.permBtn}
           />
@@ -178,62 +224,89 @@ export function QrScannerScreen({ event, onBack }: QrScannerScreenProps) {
       ) : (
         <View style={styles.cameraWrap}>
           <CameraView
-            style={StyleSheet.absoluteFill}
+            style={styles.cameraFill}
             facing="back"
+            enableTorch={torchOn}
             barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
             onBarcodeScanned={handleBarcodeScanned}
           />
-          <View style={styles.overlayFrame}>
-            <View style={styles.reticle} />
+          <View style={styles.overlayFrame} pointerEvents="box-none">
+            <Svg width={240} height={280} viewBox="0 0 240 280">
+              <Path
+                d="M20 268 V120 C20 60 64 16 120 16 C176 16 220 60 220 120 V268 Z"
+                fill="none"
+                stroke={colors.gold}
+                strokeWidth={2.5}
+              />
+            </Svg>
             <Text style={styles.hintText}>
-              {validating ? 'Verifying with server...' : 'Align attendee QR code inside the frame'}
+              {validating ? 'Verifying invitation...' : 'Hold the QR code inside the arch'}
             </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setTorchOn((v) => !v)}
+              style={styles.torchBtn}
+            >
+              <Text style={styles.torchText}>
+                {torchOn ? 'Turn off light' : 'Turn on light'}
+              </Text>
+            </Pressable>
           </View>
         </View>
       )}
-
-      {outcome ? (
-        <View
-          accessibilityLiveRegion="assertive"
-          style={[styles.resultSheet, { backgroundColor: bannerColor(outcome.kind) }]}
-        >
-          <Text style={styles.resultHeadline}>{outcome.headline}</Text>
-          <Text style={styles.resultDetail}>{outcome.detail}</Text>
-          <Button
-            label="Scan Next Ticket"
-            variant="secondary"
-            onPress={resetForNextScan}
-            style={styles.nextBtn}
-          />
-        </View>
-      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.navy },
+  container: { flex: 1, backgroundColor: colors.obsidianBottom },
+  outcomeScreen: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
-    backgroundColor: colors.navy,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
   },
-  backBtn: { paddingVertical: 4 },
-  backText: { color: colors.surface, fontSize: 15, fontWeight: '700' },
+  backBtn: { paddingVertical: 4, paddingRight: 12 },
+  backArrow: { color: colors.gold, fontSize: 22 },
+  topEyebrow: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.gold,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  topSpacer: { width: 32 },
   topCenter: { flex: 1, alignItems: 'center', paddingHorizontal: spacing.sm },
-  eventTitle: { color: colors.surface, fontSize: 15, fontWeight: '800' },
-  topSub: { color: '#CBD5E1', fontSize: 11, marginTop: 2 },
-  modeBtn: {
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: 6,
-    borderRadius: radii.sm,
-    backgroundColor: '#1E293B',
+  eventTitle: {
+    fontFamily: fonts.serifRegular,
+    color: colors.ivory,
+    fontSize: 20,
   },
-  modeText: { color: colors.surface, fontSize: 12, fontWeight: '700' },
+  topSub: { color: colors.gold, fontSize: 11, marginTop: 2, letterSpacing: 0.4 },
+  modeBtn: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    backgroundColor: colors.surfaceInput,
+  },
+  modeText: { color: colors.goldLight, fontSize: 12, fontWeight: '600' },
   cameraWrap: { flex: 1, position: 'relative' },
+  cameraFill: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
   overlayFrame: {
     position: 'absolute',
     top: 0,
@@ -242,54 +315,107 @@ const styles = StyleSheet.create({
     left: 0,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  reticle: {
-    width: 240,
-    height: 240,
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    borderRadius: radii.lg,
-    backgroundColor: 'transparent',
+    backgroundColor: 'rgba(2, 16, 11, 0.35)',
   },
   hintText: {
     marginTop: spacing.lg,
-    color: '#FFFFFF',
+    color: colors.ivory,
     fontSize: 14,
-    fontWeight: '700',
-    backgroundColor: 'rgba(16,24,40,0.75)',
-    paddingHorizontal: spacing.md,
+    fontWeight: '500',
+    backgroundColor: 'rgba(2, 16, 11, 0.78)',
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.xs + 2,
     borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+  },
+  torchBtn: {
+    marginTop: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    backgroundColor: 'rgba(6, 36, 27, 0.85)',
+  },
+  torchText: {
+    color: colors.goldLight,
+    fontSize: 13,
+    fontWeight: '600',
   },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-  permTitle: { color: colors.surface, fontSize: 18, fontWeight: '800', textAlign: 'center' },
-  permSub: { color: '#CBD5E1', fontSize: 14, textAlign: 'center', marginTop: spacing.sm },
-  permBtn: { marginTop: spacing.lg, minWidth: 220 },
-  manualContainer: { flex: 1, padding: spacing.lg, justifyContent: 'center' },
-  manualCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.xl,
-  },
-  manualTitle: { fontSize: 17, fontWeight: '800', color: colors.navy, marginBottom: spacing.md },
-  resultSheet: {
-    padding: spacing.xl,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-  },
-  resultHeadline: {
-    color: colors.surface,
-    fontSize: 22,
-    fontWeight: '900',
+  permTitle: {
+    fontFamily: fonts.serifRegular,
+    color: colors.ivory,
+    fontSize: 26,
     textAlign: 'center',
-    letterSpacing: 1,
   },
-  resultDetail: {
-    color: colors.surface,
+  permSub: {
+    color: colors.mutedSage,
     fontSize: 14,
-    fontWeight: '600',
     textAlign: 'center',
-    marginTop: spacing.xs,
+    marginTop: spacing.sm,
+    lineHeight: 20,
   },
-  nextBtn: { marginTop: spacing.lg },
+  permBtn: { marginTop: spacing.lg, minWidth: 220 },
+  manualContainer: { flex: 1, padding: spacing.xl, justifyContent: 'center' },
+  manualCard: {
+    backgroundColor: colors.surfaceInput,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    padding: spacing.xl,
+  },
+  manualTitle: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 24,
+    color: colors.ivory,
+    marginBottom: spacing.md,
+  },
+  outcomeCenter: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
+    gap: spacing.sm,
+  },
+  outcomeHeadline: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 38,
+    color: colors.ivory,
+    marginTop: spacing.md,
+    textAlign: 'center',
+  },
+  outcomeDetail: {
+    fontSize: 15,
+    color: colors.mutedSage,
+    textAlign: 'center',
+    lineHeight: 22,
+  },
+  outcomeMetaBox: {
+    width: '100%',
+    marginTop: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    paddingVertical: spacing.md,
+    gap: spacing.xs,
+  },
+  outcomeMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
+  outcomeMetaLabel: { fontSize: 13, color: colors.mutedSage },
+  outcomeMetaVal: { fontSize: 14, fontWeight: '600', color: colors.goldLight },
+  escalationNote: {
+    marginTop: spacing.md,
+    fontSize: 13,
+    color: colors.gold,
+    textAlign: 'center',
+  },
+  outcomeFooter: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xxl,
+  },
 });

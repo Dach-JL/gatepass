@@ -9,13 +9,14 @@ import {
   type BookingDetail,
   type PaymentIntentResponse,
 } from '../../api/endpoints';
+import { LuxuryMedallion } from '../../components/ArchMotif';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
 import { ErrorState, LoadingState } from '../../components/StateView';
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { formatEventDate, formatMoney, radii, spacing } from '../../theme/tokens';
+import { fonts, formatEventDate, formatMoney, radii, spacing } from '../../theme/tokens';
 
 interface BookingStatusScreenProps {
   bookingId: string;
@@ -36,7 +37,6 @@ export function BookingStatusScreen({
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Manual proof upload fields
   const [txRef, setTxRef] = useState('');
   const [note, setNote] = useState('');
   const [pickedImageDataUrl, setPickedImageDataUrl] = useState<string | null>(null);
@@ -138,7 +138,7 @@ export function BookingStatusScreen({
       });
       setPaymentIntent(updated);
       setPickedImageDataUrl(null);
-      setFeedback('Payment screenshot submitted! The organizer will review and confirm your tickets.');
+      setFeedback('Payment screenshot submitted. The organizer will review and issue your tickets.');
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not upload payment proof.');
     } finally {
@@ -161,7 +161,7 @@ export function BookingStatusScreen({
   };
 
   if (loading) {
-    return <LoadingState message="Loading booking status..." />;
+    return <LoadingState message="Loading reservation details..." />;
   }
 
   if (!booking) {
@@ -177,20 +177,55 @@ export function BookingStatusScreen({
     accountNumber: booking.event.paymentAccountNumber ?? '1000123456789',
   };
 
+  const isPending = booking.status === BookingStatus.PENDING_PAYMENT;
+  const isConfirmed = booking.status === BookingStatus.CONFIRMED;
+  const isPaymentActive = isPending && Boolean(paymentIntent);
+
+  const medallionKind = isConfirmed
+    ? 'check'
+    : isPaymentActive
+      ? 'dots'
+      : isPending
+        ? 'hourglass'
+        : 'alert';
+
+  const heroTitle = isConfirmed
+    ? 'Confirmed'
+    : isPaymentActive
+      ? submittedProof
+        ? 'Confirming'
+        : 'Awaiting transfer'
+      : isPending
+        ? 'Held for you'
+        : booking.status === BookingStatus.PAYMENT_FAILED
+          ? 'Payment failed'
+          : 'Reservation closed';
+
   return (
     <View style={styles.container}>
       <View style={styles.navBar}>
-        <Pressable onPress={onBack} style={styles.backBtn}>
-          <Text style={styles.backText}>← Back</Text>
+        <Pressable onPress={onBack} style={styles.backBtn} hitSlop={10}>
+          <Text style={styles.backArrow}>←</Text>
         </Pressable>
-        <Text style={styles.navTitle}>Booking {booking.bookingReference}</Text>
+        <Text style={styles.navEyebrow}>{isPaymentActive ? 'Payment' : 'Your reservation'}</Text>
         <View style={styles.navSpacer} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.heroCenter}>
+          <LuxuryMedallion kind={medallionKind} size={84} />
+          <Text style={styles.heroTitle}>{heroTitle}</Text>
+          <Text style={styles.heroRef}>
+            {booking.bookingReference} · {booking.event.title}
+          </Text>
+          <Text style={styles.heroMeta}>
+            {formatEventDate(booking.event.startsAt)} · {booking.event.venueName}, {booking.event.city}
+          </Text>
+        </View>
+
         {feedback ? (
-          <View style={styles.successBanner}>
-            <Text style={styles.successText}>{feedback}</Text>
+          <View style={styles.infoBanner}>
+            <Text style={styles.infoBannerText}>{feedback}</Text>
           </View>
         ) : null}
 
@@ -200,30 +235,20 @@ export function BookingStatusScreen({
           </View>
         ) : null}
 
-        <View style={styles.card}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.refText}>{booking.bookingReference}</Text>
-            <StatusBadge label={booking.status} tone={getStatusTone(booking.status)} />
+        {isPending && booking.expiresAt ? (
+          <View style={styles.expiryBanner}>
+            <Text style={styles.expiryLabel}>Reservation held until</Text>
+            <Text style={styles.expiryValue}>{formatEventDate(booking.expiresAt)}</Text>
           </View>
-          <Text style={styles.eventTitle}>{booking.event.title}</Text>
-          <Text style={styles.meta}>
-            {formatEventDate(booking.event.startsAt)} · {booking.event.venueName}, {booking.event.city}
-          </Text>
+        ) : null}
 
-          {booking.status === BookingStatus.PENDING_PAYMENT && booking.expiresAt ? (
-            <View style={styles.warningBox}>
-              <Text style={styles.warningTitle}>Reservation expires at</Text>
-              <Text style={styles.warningBody}>{formatEventDate(booking.expiresAt)}</Text>
-            </View>
-          ) : null}
+        {booking.status === BookingStatus.PAYMENT_FAILED && rejectionInfo ? (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorText}>Payment rejected: {rejectionInfo.reason}</Text>
+          </View>
+        ) : null}
 
-          {booking.status === BookingStatus.PAYMENT_FAILED && rejectionInfo ? (
-            <View style={styles.errorBanner}>
-              <Text style={styles.errorText}>Payment rejected: {rejectionInfo.reason}</Text>
-            </View>
-          ) : null}
-
-          <View style={styles.divider} />
+        <View style={styles.summarySection}>
           {booking.items.map((item) => (
             <View key={item.id} style={styles.lineItem}>
               <Text style={styles.lineLabel}>
@@ -234,8 +259,7 @@ export function BookingStatusScreen({
               </Text>
             </View>
           ))}
-          <View style={styles.divider} />
-          <View style={styles.lineItem}>
+          <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>Total</Text>
             <Text style={styles.totalValue}>
               {formatMoney(booking.totalMinor, booking.currency)}
@@ -243,31 +267,31 @@ export function BookingStatusScreen({
           </View>
         </View>
 
-        {booking.status === BookingStatus.PENDING_PAYMENT ? (
+        {isPending ? (
           <View style={styles.payoutCard}>
-            <Text style={styles.payoutHeader}>Send Payment To</Text>
+            <Text style={styles.payoutHeader}>Send payment to</Text>
             <View style={styles.payoutRow}>
               <Text style={styles.payoutLabel}>Bank / Wallet</Text>
               <Text style={styles.payoutValue}>{payoutAccount.channel}</Text>
             </View>
             <View style={styles.payoutRow}>
-              <Text style={styles.payoutLabel}>Account Name</Text>
+              <Text style={styles.payoutLabel}>Account name</Text>
               <Text style={styles.payoutValue}>{payoutAccount.accountName}</Text>
             </View>
             <View style={styles.accountNumberBox}>
-              <Text style={styles.accountNumberLabel}>Account Number (long-press to copy)</Text>
+              <Text style={styles.accountNumberLabel}>Account number (long-press to copy)</Text>
               <Text selectable style={styles.accountNumberValue}>
                 {payoutAccount.accountNumber}
               </Text>
             </View>
             <View style={styles.payoutRow}>
-              <Text style={styles.payoutLabel}>Amount to Send</Text>
+              <Text style={styles.payoutLabel}>Amount to send</Text>
               <Text style={styles.payoutAmount}>
                 {formatMoney(booking.totalMinor, booking.currency)}
               </Text>
             </View>
             <View style={styles.payoutRow}>
-              <Text style={styles.payoutLabel}>Reference to Quote</Text>
+              <Text style={styles.payoutLabel}>Reference to quote</Text>
               <Text selectable style={styles.payoutRef}>
                 {booking.bookingReference}
               </Text>
@@ -275,18 +299,21 @@ export function BookingStatusScreen({
           </View>
         ) : null}
 
-        {booking.status === BookingStatus.PENDING_PAYMENT && paymentIntent ? (
+        {isPending && paymentIntent ? (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Upload Payment Screenshot</Text>
+            <Text style={styles.sectionTitle}>Payment screenshot</Text>
             <Text style={styles.meta}>Payment Ref: {paymentIntent.providerReference}</Text>
             <Text style={styles.instructions}>
               {paymentIntent.metadataJson?.instructions ??
-                'After transferring the total amount to the account above, attach your payment screenshot below.'}
+                'After transferring the total amount to the account above, attach your receipt screenshot below.'}
             </Text>
 
             {submittedProof ? (
               <View style={styles.proofBox}>
-                <StatusBadge label="RECEIPT SUBMITTED" tone="warning" />
+                <View style={styles.proofHeaderRow}>
+                  <Text style={styles.proofBadgeLabel}>Receipt status</Text>
+                  <StatusBadge label="RECEIPT SUBMITTED" tone="warning" />
+                </View>
                 {submittedProof.transactionReference ? (
                   <Text style={styles.proofMeta}>
                     Tx Ref: {submittedProof.transactionReference}
@@ -305,24 +332,23 @@ export function BookingStatusScreen({
 
             <View style={styles.divider} />
             <Text style={styles.subHeading}>
-              {submittedProof ? 'Replace Payment Screenshot' : 'Attach Payment Screenshot'}
+              {submittedProof ? 'Replace payment screenshot' : 'Attach payment screenshot'}
             </Text>
-
             <Input
-              label="Transaction / Bank Reference (Optional)"
+              label="Transaction / bank reference (optional)"
               placeholder="e.g. FT26350ABCD or Telebirr ref"
               value={txRef}
               onChangeText={setTxRef}
             />
             <Input
-              label="Note to Organizer (Optional)"
+              label="Note to organizer (optional)"
               placeholder="Paid from my account"
               value={note}
               onChangeText={setNote}
             />
 
             <Button
-              label={pickedImageDataUrl ? 'Change Screenshot' : 'Choose Payment Screenshot'}
+              label={pickedImageDataUrl ? 'Change screenshot' : 'Choose payment screenshot'}
               variant="secondary"
               onPress={() => void handlePickScreenshot()}
             />
@@ -335,7 +361,7 @@ export function BookingStatusScreen({
                   resizeMode="contain"
                 />
                 <Button
-                  label="Submit Payment Screenshot"
+                  label="Submit payment screenshot"
                   onPress={() => void handleSubmitProof()}
                   loading={actionLoading}
                   style={styles.mtMd}
@@ -344,7 +370,7 @@ export function BookingStatusScreen({
             ) : null}
 
             <Button
-              label="Refresh Booking Status"
+              label="Check status"
               variant="secondary"
               onPress={() => void loadBooking()}
               style={styles.mtMd}
@@ -352,21 +378,21 @@ export function BookingStatusScreen({
           </View>
         ) : null}
 
-        {booking.status === BookingStatus.CONFIRMED ? (
-          <Button label="Open My Tickets & QR Pass" onPress={onOpenTickets} />
+        {isConfirmed ? (
+          <Button label="Open my invitations" onPress={onOpenTickets} />
         ) : null}
 
-        {booking.status === BookingStatus.PENDING_PAYMENT ? (
+        {isPending ? (
           <View style={styles.actions}>
             {!paymentIntent ? (
               <Button
-                label="Pay & Upload Screenshot"
+                label="Continue to payment"
                 onPress={() => void handleInitiatePayment()}
                 loading={actionLoading}
               />
             ) : null}
             <Button
-              label="Cancel Reservation"
+              label="Cancel reservation"
               variant="danger"
               onPress={() => void handleCancel()}
               loading={actionLoading}
@@ -379,128 +405,207 @@ export function BookingStatusScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
   navBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
   },
   backBtn: { paddingVertical: 4, paddingRight: 12 },
-  backText: { fontSize: 15, fontWeight: '600', color: colors.indigo },
-  navTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
-  navSpacer: { width: 56 },
-  content: { padding: spacing.lg, gap: spacing.md },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+  backArrow: { fontSize: 22, color: colors.gold },
+  navEyebrow: {
+    fontSize: 13,
+    fontWeight: '500',
+    letterSpacing: 0.6,
+    color: colors.gold,
   },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  refText: { fontSize: 14, fontWeight: '800', color: colors.indigo },
-  eventTitle: { fontSize: 19, fontWeight: '700', color: colors.navy, marginTop: spacing.sm },
-  meta: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
-  warningBox: {
-    marginTop: spacing.md,
+  navSpacer: { width: 32 },
+  content: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xxl,
+    gap: spacing.md,
+  },
+  heroCenter: {
+    alignItems: 'center',
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    gap: 6,
+  },
+  heroTitle: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 34,
+    lineHeight: 40,
+    color: colors.ivory,
+    marginTop: spacing.sm,
+    textAlign: 'center',
+  },
+  heroRef: {
+    fontSize: 14,
+    color: colors.gold,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  heroMeta: {
+    fontSize: 13,
+    color: colors.mutedSage,
+    textAlign: 'center',
+  },
+  infoBanner: {
+    backgroundColor: 'rgba(223, 193, 120, 0.12)',
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    borderRadius: radii.sm,
     padding: spacing.md,
-    backgroundColor: '#FFFBEB',
+  },
+  infoBannerText: { color: colors.goldLight, fontSize: 13, lineHeight: 19 },
+  errorBanner: {
+    backgroundColor: 'rgba(217, 108, 108, 0.14)',
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+    borderRadius: radii.sm,
+    padding: spacing.md,
+  },
+  errorText: { color: '#F5B8B8', fontSize: 13 },
+  expiryBanner: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
     borderRadius: radii.sm,
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: colors.goldBorder,
+    backgroundColor: colors.surfaceInput,
   },
-  warningTitle: { fontSize: 12, fontWeight: '700', color: colors.amber },
-  warningBody: { fontSize: 13, color: colors.navy, marginTop: 2, fontWeight: '600' },
-  divider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.md },
-  lineItem: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 3 },
-  lineLabel: { fontSize: 14, color: colors.navy },
-  lineValue: { fontSize: 14, fontWeight: '600', color: colors.navy },
-  totalLabel: { fontSize: 16, fontWeight: '700', color: colors.navy },
-  totalValue: { fontSize: 16, fontWeight: '800', color: colors.indigo },
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
-  payoutCard: {
-    backgroundColor: '#EEF2FF',
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: '#C7D2FE',
+  expiryLabel: { fontSize: 12, color: colors.mutedSage },
+  expiryValue: { fontSize: 12, fontWeight: '600', color: colors.goldLight },
+  summarySection: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    paddingVertical: spacing.md,
     gap: spacing.xs,
   },
+  lineItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
+  lineLabel: { fontSize: 14, color: colors.mutedSage },
+  lineValue: { fontSize: 14, fontWeight: '500', color: colors.ivory },
+  totalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: spacing.sm,
+    marginTop: spacing.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+  },
+  totalLabel: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 20,
+    color: colors.ivory,
+  },
+  totalValue: {
+    fontFamily: fonts.serifMedium,
+    fontSize: 22,
+    color: colors.gold,
+  },
+  payoutCard: {
+    backgroundColor: colors.surfaceInput,
+    borderRadius: radii.sm,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    gap: spacing.sm,
+  },
   payoutHeader: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: colors.navy,
-    marginBottom: spacing.xs,
+    fontFamily: fonts.serifRegular,
+    fontSize: 22,
+    color: colors.gold,
   },
   payoutRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.md,
   },
-  payoutLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '600' },
-  payoutValue: { fontSize: 13, color: colors.navy, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
-  payoutAmount: { fontSize: 16, color: colors.indigo, fontWeight: '800' },
-  payoutRef: { fontSize: 14, color: colors.indigo, fontWeight: '800' },
+  payoutLabel: { fontSize: 13, color: colors.mutedSage },
+  payoutValue: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.ivory,
+    textAlign: 'right',
+    flexShrink: 1,
+  },
   accountNumberBox: {
-    marginVertical: spacing.xs,
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
+    backgroundColor: colors.obsidianBottom,
+    borderRadius: radii.sm,
     padding: spacing.md,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
-    alignItems: 'center',
+    borderColor: colors.borderSubtle,
   },
-  accountNumberLabel: { fontSize: 11, color: colors.textMuted, fontWeight: '600' },
+  accountNumberLabel: { fontSize: 11, color: colors.mutedSage },
   accountNumberValue: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: colors.navy,
-    letterSpacing: 1.5,
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.goldLight,
+    letterSpacing: 0.8,
     marginTop: 4,
   },
-  subHeading: { fontSize: 14, fontWeight: '700', color: colors.navy, marginBottom: spacing.sm },
-  instructions: { fontSize: 13, color: colors.navy, lineHeight: 20, marginTop: spacing.sm },
-  proofBox: {
-    marginTop: spacing.md,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.background,
+  payoutAmount: { fontSize: 16, fontWeight: '700', color: colors.gold },
+  payoutRef: { fontSize: 13, fontWeight: '700', color: colors.ivory },
+  card: {
+    backgroundColor: colors.surfaceInput,
+    borderRadius: radii.sm,
+    padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
+    gap: spacing.sm,
   },
-  proofMeta: { fontSize: 12, color: colors.navy, marginTop: spacing.xs, fontWeight: '500' },
+  sectionTitle: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 22,
+    color: colors.ivory,
+  },
+  subHeading: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.gold,
+    marginBottom: 4,
+  },
+  meta: { fontSize: 12, color: colors.mutedSage },
+  instructions: { fontSize: 13, color: colors.ivory, lineHeight: 19 },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.borderSubtle,
+    marginVertical: spacing.xs,
+  },
+  proofBox: {
+    backgroundColor: colors.obsidianBottom,
+    borderColor: colors.goldBorder,
+    borderWidth: 1,
+    borderRadius: radii.sm,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  proofHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  proofBadgeLabel: { fontSize: 12, color: colors.mutedSage },
+  proofMeta: { fontSize: 12, color: colors.ivory },
   previewImage: {
     width: '100%',
-    height: 220,
-    borderRadius: radii.md,
-    marginTop: spacing.md,
-    backgroundColor: '#F1F5F9',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  actions: { gap: spacing.sm },
-  mtMd: { marginTop: spacing.md },
-  successBanner: {
-    backgroundColor: '#ECFDF5',
-    padding: spacing.md,
+    height: 190,
     borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
+    backgroundColor: colors.obsidianBottom,
+    marginTop: spacing.xs,
   },
-  successText: { color: colors.teal, fontSize: 13, fontWeight: '600' },
-  errorBanner: {
-    backgroundColor: '#FEF2F2',
-    padding: spacing.md,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    marginTop: spacing.sm,
-  },
-  errorText: { color: colors.red, fontSize: 13, fontWeight: '600' },
+  mtMd: { marginTop: spacing.sm },
+  actions: { gap: spacing.sm, marginTop: spacing.xs },
 });

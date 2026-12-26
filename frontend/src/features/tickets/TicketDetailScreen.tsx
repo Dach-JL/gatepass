@@ -2,12 +2,21 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiClientError } from '../../api/client';
 import { ticketsApi, type AttendeeTicketDetail } from '../../api/endpoints';
+import { LuxuryMedallion } from '../../components/ArchMotif';
+import { Button } from '../../components/Button';
 import { QrCodeCard } from '../../components/QrCodeCard';
 import { ErrorState, LoadingState } from '../../components/StateView';
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
-import { formatEventDate, radii, spacing } from '../../theme/tokens';
+import {
+  fonts,
+  formatEventDate,
+  formatShortDate,
+  formatTimeOnly,
+  radii,
+  spacing,
+} from '../../theme/tokens';
 
 interface TicketDetailScreenProps {
   ticketId: string;
@@ -39,7 +48,7 @@ export function TicketDetailScreen({ ticketId, onBack }: TicketDetailScreenProps
   }, [loadTicket]);
 
   if (loading) {
-    return <LoadingState message="Loading QR pass..." />;
+    return <LoadingState message="Loading invitation..." />;
   }
 
   if (!ticket) {
@@ -49,104 +58,110 @@ export function TicketDetailScreen({ ticketId, onBack }: TicketDetailScreenProps
   return (
     <View style={styles.container}>
       <View style={styles.navBar}>
-        <Pressable onPress={onBack} style={styles.backBtn}>
-          <Text style={styles.backText}>← Back</Text>
+        <Pressable onPress={onBack} style={styles.backBtn} hitSlop={10}>
+          <Text style={styles.backArrow}>←</Text>
         </Pressable>
-        <Text style={styles.navTitle}>Digital Pass</Text>
-        <View style={styles.navSpacer} />
+        <Text style={styles.navEyebrow}>Your invitation</Text>
+        <StatusBadge label={ticket.status} tone={getStatusTone(ticket.status)} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.passCard}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.ref}>{ticket.publicReference}</Text>
-            <StatusBadge label={ticket.status} tone={getStatusTone(ticket.status)} />
-          </View>
-
-          <Text style={styles.eventTitle}>{ticket.event.title}</Text>
-          <Text style={styles.ticketType}>{ticket.ticketType.name}</Text>
-          <Text style={styles.meta}>
-            {formatEventDate(ticket.event.startsAt)} ({ticket.event.timezone})
-          </Text>
-          <Text style={styles.meta}>
-            {ticket.event.venueName}, {ticket.event.city}
-          </Text>
-
-          <View style={styles.divider} />
-
-          {ticket.qrCredential ? (
-            <QrCodeCard value={ticket.qrCredential} />
-          ) : (
-            <View style={styles.inactiveBox}>
-              <Text style={styles.inactiveTitle}>QR Credential Inactive</Text>
-              <Text style={styles.inactiveBody}>
-                {ticket.status === 'CHECKED_IN'
-                  ? `Checked in at ${ticket.checkedInAt ? formatEventDate(ticket.checkedInAt) : 'entrance'}.`
-                  : `This ticket is in ${ticket.status} state and cannot be scanned for entry.`}
-              </Text>
-            </View>
-          )}
-
-          <View style={styles.securityNote}>
-            <Text style={styles.securityNoteText}>
-              Keep this QR pass private. Do not share screenshots — each ticket admits one entry.
+        {ticket.qrCredential ? (
+          <QrCodeCard
+            value={ticket.qrCredential}
+            eventTitle={ticket.event.title}
+            dateLabel={formatShortDate(ticket.event.startsAt)}
+            doorsLabel={formatTimeOnly(ticket.event.startsAt)}
+            entryLabel={ticket.ticketType.name}
+            referenceLabel={`${ticket.publicReference} · ${ticket.event.venueName}`}
+            caption="Admits one guest, once. Keep private."
+          />
+        ) : (
+          <View style={styles.inactiveCard}>
+            <LuxuryMedallion
+              kind={ticket.status === 'CHECKED_IN' ? 'check' : 'alert'}
+              size={76}
+            />
+            <Text style={styles.inactiveTitle}>{ticket.event.title}</Text>
+            <Text style={styles.inactiveSubtitle}>{ticket.ticketType.name}</Text>
+            <Text style={styles.inactiveBody}>
+              {ticket.status === 'CHECKED_IN'
+                ? `Checked in at ${ticket.checkedInAt ? formatEventDate(ticket.checkedInAt) : 'entrance'}.`
+                : `This invitation is ${ticket.status.toLowerCase()} and cannot be scanned for entry.`}
             </Text>
+            <Text style={styles.inactiveRef}>{ticket.publicReference}</Text>
           </View>
-        </View>
+        )}
+
+        <Button
+          label="Back to invitations"
+          variant="secondary"
+          onPress={onBack}
+          style={styles.backAction}
+        />
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
   navBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
   },
   backBtn: { paddingVertical: 4, paddingRight: 12 },
-  backText: { fontSize: 15, fontWeight: '600', color: colors.indigo },
-  navTitle: { fontSize: 16, fontWeight: '700', color: colors.navy },
-  navSpacer: { width: 56 },
-  content: { padding: spacing.lg },
-  passCard: {
-    backgroundColor: colors.surface,
+  backArrow: { fontSize: 22, color: colors.gold },
+  navEyebrow: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: colors.gold,
+    letterSpacing: 0.4,
+  },
+  content: {
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xxl,
+    gap: spacing.lg,
+  },
+  inactiveCard: {
+    backgroundColor: colors.surfaceInput,
     borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
     padding: spacing.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  ref: { fontSize: 14, fontWeight: '800', color: colors.indigo },
-  eventTitle: { fontSize: 21, fontWeight: '800', color: colors.navy, marginTop: spacing.sm },
-  ticketType: { fontSize: 14, fontWeight: '700', color: colors.teal, marginTop: 4 },
-  meta: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
-  divider: {
-    height: 1,
-    backgroundColor: colors.border,
-    marginVertical: spacing.lg,
-  },
-  inactiveBox: {
-    backgroundColor: colors.background,
-    padding: spacing.lg,
-    borderRadius: radii.md,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
+    gap: spacing.sm,
   },
-  inactiveTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
-  inactiveBody: { fontSize: 13, color: colors.textMuted, textAlign: 'center', marginTop: 4 },
-  securityNote: {
-    marginTop: spacing.lg,
-    backgroundColor: '#F8FAFC',
-    padding: spacing.md,
-    borderRadius: radii.sm,
+  inactiveTitle: {
+    fontFamily: fonts.serifRegular,
+    fontSize: 26,
+    color: colors.ivory,
+    textAlign: 'center',
+    marginTop: spacing.sm,
   },
-  securityNoteText: { fontSize: 12, color: colors.textMuted, textAlign: 'center' },
+  inactiveSubtitle: {
+    fontSize: 14,
+    color: colors.gold,
+    fontWeight: '600',
+  },
+  inactiveBody: {
+    fontSize: 13,
+    color: colors.mutedSage,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginTop: spacing.xs,
+  },
+  inactiveRef: {
+    fontSize: 12,
+    letterSpacing: 0.8,
+    color: colors.mutedSage,
+    marginTop: spacing.sm,
+  },
+  backAction: {
+    marginTop: spacing.xs,
+  },
 });
