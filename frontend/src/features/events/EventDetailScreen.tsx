@@ -4,8 +4,10 @@ import { ApiClientError } from '../../api/client';
 import { bookingsApi, eventsApi, type PublicEventDetail } from '../../api/endpoints';
 import { LuxuryArchEmblem } from '../../components/ArchMotif';
 import { Button } from '../../components/Button';
-import { ErrorState, LoadingState } from '../../components/StateView';
+import { EventDetailSkeleton, SyncingPill } from '../../components/Skeleton';
+import { ErrorState } from '../../components/StateView';
 import { useAuth } from '../../context/AuthContext';
+import { queryCache } from '../../storage/query-cache';
 import { colors } from '../../theme/colors';
 import { fonts, formatEventDate, formatMoney, radii, spacing } from '../../theme/tokens';
 
@@ -23,25 +25,40 @@ export function EventDetailScreen({
   onBookingCreated,
 }: EventDetailScreenProps) {
   const { accessToken } = useAuth();
-  const [event, setEvent] = useState<PublicEventDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `event:detail:${eventId}`;
+  const [event, setEvent] = useState<PublicEventDetail | null>(
+    () => queryCache.get<PublicEventDetail>(cacheKey) ?? null,
+  );
+  const [loading, setLoading] = useState(() => !queryCache.get(cacheKey));
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
 
   const loadDetail = useCallback(async () => {
-    setLoading(true);
+    const cached = queryCache.get<PublicEventDetail>(cacheKey);
+    if (cached) {
+      setEvent(cached);
+      setLoading(false);
+      setSyncing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const data = await eventsApi.getPublicDetail(eventId);
+      queryCache.set(cacheKey, data);
       setEvent(data);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to load event details.');
+      if (!cached) {
+        setError(err instanceof ApiClientError ? err.message : 'Unable to load event details.');
+      }
     } finally {
       setLoading(false);
+      setSyncing(false);
     }
-  }, [eventId]);
+  }, [cacheKey, eventId]);
 
   useEffect(() => {
     void loadDetail();
@@ -101,6 +118,8 @@ export function EventDetailScreen({
         idempotencyKey,
       );
       onBookingCreated(res.bookingId);
+      queryCache.invalidatePrefix('bookings:');
+      queryCache.invalidatePrefix('tickets:');
     } catch (err) {
       setBookingError(err instanceof ApiClientError ? err.message : 'Could not create booking.');
     } finally {
@@ -108,11 +127,11 @@ export function EventDetailScreen({
     }
   };
 
-  if (loading) {
-    return <LoadingState message="Loading invitation details..." />;
+  if (loading && !event) {
+    return <EventDetailSkeleton />;
   }
 
-  if (error || !event) {
+  if (!event) {
     return <ErrorState message={error ?? 'Event not found'} onRetry={() => void loadDetail()} />;
   }
 
@@ -135,7 +154,7 @@ export function EventDetailScreen({
           <Text style={styles.backArrow}>←</Text>
         </Pressable>
         <Text style={styles.categoryTag}>{event.category}</Text>
-        <View style={styles.navSpacer} />
+        <View style={styles.navSpacer}>{syncing ? <SyncingPill /> : null}</View>
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>

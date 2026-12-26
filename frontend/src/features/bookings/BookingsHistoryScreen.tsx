@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { ApiClientError } from '../../api/client';
 import { bookingsApi, type BookingDetail } from '../../api/endpoints';
-import { EmptyState, ErrorState, LoadingState } from '../../components/StateView';
+import { ListRowsSkeleton, SyncingPill } from '../../components/Skeleton';
+import { EmptyState, ErrorState } from '../../components/StateView';
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
+import { queryCache } from '../../storage/query-cache';
 import { colors } from '../../theme/colors';
 import { fonts, formatMoney, formatShortDate, spacing } from '../../theme/tokens';
 
@@ -18,8 +20,12 @@ export function BookingsHistoryScreen({
   onRequireAuth,
 }: BookingsHistoryScreenProps) {
   const { accessToken } = useAuth();
-  const [bookings, setBookings] = useState<BookingDetail[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = 'bookings:mine';
+  const [bookings, setBookings] = useState<BookingDetail[]>(
+    () => queryCache.get<BookingDetail[]>(cacheKey) ?? [],
+  );
+  const [loading, setLoading] = useState(() => Boolean(accessToken) && !queryCache.get(cacheKey));
+  const [syncing, setSyncing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,16 +35,27 @@ export function BookingsHistoryScreen({
         setLoading(false);
         return;
       }
+      const cached = queryCache.get<BookingDetail[]>(cacheKey);
       if (isRefresh) setRefreshing(true);
-      else setLoading(true);
+      else if (cached) {
+        setBookings(cached);
+        setLoading(false);
+        setSyncing(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
       try {
         const res = await bookingsApi.listMine(accessToken);
+        queryCache.set(cacheKey, res.data);
         setBookings(res.data);
       } catch (err) {
-        setError(err instanceof ApiClientError ? err.message : 'Unable to load bookings.');
+        if (!cached) {
+          setError(err instanceof ApiClientError ? err.message : 'Unable to load bookings.');
+        }
       } finally {
         setLoading(false);
+        setSyncing(false);
         setRefreshing(false);
       }
     },
@@ -63,13 +80,16 @@ export function BookingsHistoryScreen({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.eyebrow}>GatePass</Text>
+        <View style={styles.headerRow}>
+          <Text style={styles.eyebrow}>GatePass</Text>
+          {syncing ? <SyncingPill /> : null}
+        </View>
         <Text style={styles.title}>Booking history</Text>
       </View>
 
-      {loading ? (
-        <LoadingState message="Loading booking history..." />
-      ) : error ? (
+      {loading && bookings.length === 0 ? (
+        <ListRowsSkeleton rows={4} />
+      ) : error && bookings.length === 0 ? (
         <ErrorState message={error} onRetry={() => void loadBookings(false)} />
       ) : bookings.length === 0 ? (
         <EmptyState
@@ -117,6 +137,11 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   eyebrow: {
     fontFamily: fonts.serifMedium,

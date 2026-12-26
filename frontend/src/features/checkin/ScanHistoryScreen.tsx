@@ -6,9 +6,11 @@ import {
   type CheckInHistoryItem,
   type StaffAssignedEvent,
 } from '../../api/endpoints';
-import { EmptyState, ErrorState, LoadingState } from '../../components/StateView';
+import { ListRowsSkeleton, SyncingPill } from '../../components/Skeleton';
+import { EmptyState, ErrorState } from '../../components/StateView';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
+import { queryCache } from '../../storage/query-cache';
 import { colors } from '../../theme/colors';
 import { fonts, formatEventDate, spacing } from '../../theme/tokens';
 
@@ -19,28 +21,43 @@ interface ScanHistoryScreenProps {
 
 export function ScanHistoryScreen({ event, onBack }: ScanHistoryScreenProps) {
   const { accessToken } = useAuth();
-  const [items, setItems] = useState<CheckInHistoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `staff:checkins:${event.id}`;
+  const [items, setItems] = useState<CheckInHistoryItem[]>(
+    () => queryCache.get<CheckInHistoryItem[]>(cacheKey) ?? [],
+  );
+  const [loading, setLoading] = useState(() => !queryCache.get(cacheKey));
+  const [syncing, setSyncing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
     async (isRefresh = false) => {
       if (!accessToken) return;
+      const cached = queryCache.get<CheckInHistoryItem[]>(cacheKey);
       if (isRefresh) setRefreshing(true);
-      else setLoading(true);
+      else if (cached) {
+        setItems(cached);
+        setLoading(false);
+        setSyncing(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
       try {
         const res = await staffApi.listCheckIns(accessToken, event.id);
+        queryCache.set(cacheKey, res.data);
         setItems(res.data);
       } catch (err) {
-        setError(err instanceof ApiClientError ? err.message : 'Unable to load scan history.');
+        if (!cached) {
+          setError(err instanceof ApiClientError ? err.message : 'Unable to load scan history.');
+        }
       } finally {
         setLoading(false);
+        setSyncing(false);
         setRefreshing(false);
       }
     },
-    [accessToken, event.id],
+    [accessToken, cacheKey, event.id],
   );
 
   useEffect(() => {
@@ -56,14 +73,14 @@ export function ScanHistoryScreen({ event, onBack }: ScanHistoryScreenProps) {
         <Text style={styles.navTitle} numberOfLines={1}>
           Scan history
         </Text>
-        <View style={styles.navSpacer} />
+        <View style={styles.navSpacer}>{syncing ? <SyncingPill /> : null}</View>
       </View>
 
       <Text style={styles.eventSub}>{event.title}</Text>
 
-      {loading ? (
-        <LoadingState message="Loading check-in history..." />
-      ) : error ? (
+      {loading && items.length === 0 ? (
+        <ListRowsSkeleton rows={5} />
+      ) : error && items.length === 0 ? (
         <ErrorState message={error} onRetry={() => void load(false)} />
       ) : items.length === 0 ? (
         <EmptyState
@@ -118,7 +135,7 @@ const styles = StyleSheet.create({
     fontSize: 24,
     color: colors.ivory,
   },
-  navSpacer: { width: 32 },
+  navSpacer: { width: 32, alignItems: 'flex-end' },
   eventSub: {
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.md,

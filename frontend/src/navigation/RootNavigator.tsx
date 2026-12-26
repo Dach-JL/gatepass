@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { OrganizerEventItem, StaffAssignedEvent } from '../api/endpoints';
-import { LoadingState } from '../components/StateView';
+import { DiscoverSkeleton } from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
 import { AuthFlowScreen } from '../features/auth/AuthScreens';
 import { BookingsHistoryScreen } from '../features/bookings/BookingsHistoryScreen';
@@ -47,7 +47,7 @@ export function RootNavigator() {
   if (bootstrapping) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <LoadingState message="Restoring GatePass session..." />
+        <DiscoverSkeleton />
       </SafeAreaView>
     );
   }

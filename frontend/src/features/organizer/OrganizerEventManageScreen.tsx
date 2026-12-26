@@ -10,9 +10,10 @@ import {
 } from '../../api/endpoints';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
-import { LoadingState } from '../../components/StateView';
+import { ListRowsSkeleton, OrganizerDashboardSkeleton, SyncingPill } from '../../components/Skeleton';
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
+import { queryCache } from '../../storage/query-cache';
 import { colors } from '../../theme/colors';
 import { fonts, formatEventDate, formatMoney, radii, spacing } from '../../theme/tokens';
 
@@ -38,15 +39,25 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
   const [ttQty, setTtQty] = useState('100');
 
   // Payments review queue
-  const [payments, setPayments] = useState<OrganizerEventPayment[]>([]);
+  const paymentsCacheKey = `org:payments:${event.id}`;
+  const [payments, setPayments] = useState<OrganizerEventPayment[]>(
+    () => queryCache.get<OrganizerEventPayment[]>(paymentsCacheKey) ?? [],
+  );
 
   // Staff state
-  const [staffList, setStaffList] = useState<EventStaffAssignment[]>([]);
+  const staffCacheKey = `org:staff:${event.id}`;
+  const [staffList, setStaffList] = useState<EventStaffAssignment[]>(
+    () => queryCache.get<EventStaffAssignment[]>(staffCacheKey) ?? [],
+  );
   const [staffEmail, setStaffEmail] = useState('');
 
   // Analytics state
-  const [analytics, setAnalytics] = useState<EventAnalyticsResponse | null>(null);
+  const analyticsCacheKey = `org:analytics:${event.id}`;
+  const [analytics, setAnalytics] = useState<EventAnalyticsResponse | null>(
+    () => queryCache.get<EventAnalyticsResponse>(analyticsCacheKey) ?? null,
+  );
   const [loadingTab, setLoadingTab] = useState(false);
+  const [syncingTab, setSyncingTab] = useState(false);
 
   // Cancel, payout account & manual fallback
   const [cancelReason, setCancelReason] = useState('');
@@ -61,42 +72,72 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
 
   const loadPayments = useCallback(async () => {
     if (!accessToken) return;
-    setLoadingTab(true);
+    const cached = queryCache.get<OrganizerEventPayment[]>(paymentsCacheKey);
+    if (cached) {
+      setPayments(cached);
+      setSyncingTab(true);
+    } else {
+      setLoadingTab(true);
+    }
     try {
       const data = await organizerApi.listEventPayments(accessToken, event.id);
+      queryCache.set(paymentsCacheKey, data);
       setPayments(data);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to load payments.');
+      if (!cached) {
+        setError(err instanceof ApiClientError ? err.message : 'Unable to load payments.');
+      }
     } finally {
       setLoadingTab(false);
+      setSyncingTab(false);
     }
-  }, [accessToken, event.id]);
+  }, [accessToken, event.id, paymentsCacheKey]);
 
   const loadStaff = useCallback(async () => {
     if (!accessToken) return;
-    setLoadingTab(true);
+    const cached = queryCache.get<EventStaffAssignment[]>(staffCacheKey);
+    if (cached) {
+      setStaffList(cached);
+      setSyncingTab(true);
+    } else {
+      setLoadingTab(true);
+    }
     try {
       const data = await organizerApi.listStaff(accessToken, event.id);
+      queryCache.set(staffCacheKey, data);
       setStaffList(data);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to load staff.');
+      if (!cached) {
+        setError(err instanceof ApiClientError ? err.message : 'Unable to load staff.');
+      }
     } finally {
       setLoadingTab(false);
+      setSyncingTab(false);
     }
-  }, [accessToken, event.id]);
+  }, [accessToken, event.id, staffCacheKey]);
 
   const loadAnalytics = useCallback(async () => {
     if (!accessToken) return;
-    setLoadingTab(true);
+    const cached = queryCache.get<EventAnalyticsResponse>(analyticsCacheKey);
+    if (cached) {
+      setAnalytics(cached);
+      setSyncingTab(true);
+    } else {
+      setLoadingTab(true);
+    }
     try {
       const data = await organizerApi.getAnalytics(accessToken, event.id);
+      queryCache.set(analyticsCacheKey, data);
       setAnalytics(data);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to load analytics.');
+      if (!cached) {
+        setError(err instanceof ApiClientError ? err.message : 'Unable to load analytics.');
+      }
     } finally {
       setLoadingTab(false);
+      setSyncingTab(false);
     }
-  }, [accessToken, event.id]);
+  }, [accessToken, analyticsCacheKey, event.id]);
 
   useEffect(() => {
     setError(null);
@@ -108,14 +149,20 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
 
   const handlePublish = async () => {
     if (!accessToken) return;
+    const prevStatus = status;
+    setStatus('PUBLISHED');
+    setFeedback('Event published. Syncing with discovery...');
     setBusy(true);
     setError(null);
-    setFeedback(null);
     try {
       const updated = await organizerApi.publishEvent(accessToken, event.id);
       setStatus(updated.status);
+      queryCache.invalidate('org:events');
+      queryCache.invalidatePrefix('events:');
       setFeedback('Event published and is now live in public discovery.');
     } catch (err) {
+      setStatus(prevStatus);
+      setFeedback(null);
       if (err instanceof ApiClientError && Array.isArray(err.details)) {
         setError(`${err.message}: ${(err.details as string[]).join('; ')}`);
       } else {
@@ -131,13 +178,20 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
       setError('Enter a cancellation reason (at least 5 characters).');
       return;
     }
+    const prevStatus = status;
+    setStatus('CANCELLED');
+    setFeedback('Event cancelled. Syncing...');
     setBusy(true);
     setError(null);
     try {
       const updated = await organizerApi.cancelEvent(accessToken, event.id, cancelReason.trim());
       setStatus(updated.status);
+      queryCache.invalidate('org:events');
+      queryCache.invalidatePrefix('events:');
       setFeedback('Event cancelled and ticket sales paused.');
     } catch (err) {
+      setStatus(prevStatus);
+      setFeedback(null);
       setError(err instanceof ApiClientError ? err.message : 'Could not cancel event.');
     } finally {
       setBusy(false);
@@ -201,9 +255,16 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
 
   const handleApproveQueuePayment = async (p: OrganizerEventPayment) => {
     if (!accessToken) return;
+    const prevPayments = payments;
+    const nextPayments = payments.map((item) =>
+      item.id === p.id ? { ...item, status: 'SUCCEEDED' } : item,
+    );
+    // Update UI immediately first, then sync with backend
+    setPayments(nextPayments);
+    queryCache.set(paymentsCacheKey, nextPayments);
+    setFeedback(`Approved ${p.booking.bookingReference}. Syncing issued tickets...`);
     setBusy(true);
     setError(null);
-    setFeedback(null);
     try {
       const evidence =
         p.metadataJson?.manualProof?.transactionReference ||
@@ -218,8 +279,13 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
       setFeedback(
         `Approved ${p.booking.bookingReference}. Issued ${res.issuedTicketCount} QR ticket(s).`,
       );
+      queryCache.invalidatePrefix('bookings:');
+      queryCache.invalidatePrefix('tickets:');
       await loadPayments();
     } catch (err) {
+      setPayments(prevPayments);
+      queryCache.set(paymentsCacheKey, prevPayments);
+      setFeedback(null);
       setError(err instanceof ApiClientError ? err.message : 'Could not approve payment.');
     } finally {
       setBusy(false);
@@ -228,9 +294,16 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
 
   const handleRejectQueuePayment = async (p: OrganizerEventPayment) => {
     if (!accessToken) return;
+    const prevPayments = payments;
+    const nextPayments = payments.map((item) =>
+      item.id === p.id ? { ...item, status: 'FAILED' } : item,
+    );
+    // Update UI immediately first, then sync with backend
+    setPayments(nextPayments);
+    queryCache.set(paymentsCacheKey, nextPayments);
+    setFeedback(`Rejected ${p.booking.bookingReference}. Releasing reserved places...`);
     setBusy(true);
     setError(null);
-    setFeedback(null);
     try {
       await organizerApi.manualRejectPayment(
         accessToken,
@@ -238,8 +311,12 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
         'Payment receipt could not be verified by organizer',
       );
       setFeedback(`Rejected ${p.booking.bookingReference} and released reserved tickets.`);
+      queryCache.invalidatePrefix('bookings:');
       await loadPayments();
     } catch (err) {
+      setPayments(prevPayments);
+      queryCache.set(paymentsCacheKey, prevPayments);
+      setFeedback(null);
       setError(err instanceof ApiClientError ? err.message : 'Could not reject payment.');
     } finally {
       setBusy(false);
@@ -265,12 +342,19 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
 
   const handleRevokeStaff = async (userId: string) => {
     if (!accessToken) return;
+    const prevStaff = staffList;
+    const nextStaff = staffList.filter((s) => s.userId !== userId);
+    // Update UI immediately first, then sync
+    setStaffList(nextStaff);
+    queryCache.set(staffCacheKey, nextStaff);
     setBusy(true);
     setError(null);
     try {
       await organizerApi.revokeStaff(accessToken, event.id, userId);
       await loadStaff();
     } catch (err) {
+      setStaffList(prevStaff);
+      queryCache.set(staffCacheKey, prevStaff);
       setError(err instanceof ApiClientError ? err.message : 'Could not revoke staff.');
     } finally {
       setBusy(false);
@@ -311,6 +395,7 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
         <Text style={styles.navTitle} numberOfLines={1}>
           {event.title}
         </Text>
+        {syncingTab ? <SyncingPill /> : null}
         <StatusBadge label={status} tone={getStatusTone(status)} />
       </View>
 
@@ -430,8 +515,8 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
         ) : null}
 
         {subTab === 'payments' ? (
-          loadingTab ? (
-            <LoadingState message="Loading attendee payments & screenshots..." />
+          loadingTab && payments.length === 0 ? (
+            <ListRowsSkeleton rows={3} />
           ) : (
             <View style={styles.stackMd}>
               <Button
@@ -555,8 +640,8 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
             <Text style={[styles.sectionTitle, styles.mtLg]}>
               Active assigned staff ({staffList.length})
             </Text>
-            {loadingTab ? (
-              <LoadingState message="Loading staff..." />
+            {loadingTab && staffList.length === 0 ? (
+              <ListRowsSkeleton rows={3} />
             ) : staffList.length === 0 ? (
               <Text style={styles.helper}>No entry staff assigned yet.</Text>
             ) : (
@@ -579,8 +664,8 @@ export function OrganizerEventManageScreen({ event, onBack }: OrganizerEventMana
         ) : null}
 
         {subTab === 'analytics' ? (
-          loadingTab || !analytics ? (
-            <LoadingState message="Loading analytics..." />
+          (loadingTab && !analytics) || !analytics ? (
+            <OrganizerDashboardSkeleton />
           ) : (
             <View style={styles.stackMd}>
               <Text style={styles.sectionTitle}>Attendance & sales summary</Text>

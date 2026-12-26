@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { ApiClientError } from '../../api/client';
 import { notificationsApi, type NotificationItem } from '../../api/endpoints';
-import { EmptyState, ErrorState, LoadingState } from '../../components/StateView';
+import { ListRowsSkeleton, SyncingPill } from '../../components/Skeleton';
+import { EmptyState, ErrorState } from '../../components/StateView';
 import { useAuth } from '../../context/AuthContext';
+import { queryCache } from '../../storage/query-cache';
 import { colors } from '../../theme/colors';
 import { fonts, formatEventDate, spacing } from '../../theme/tokens';
 
@@ -13,24 +15,39 @@ interface NotificationsScreenProps {
 
 export function NotificationsScreen({ onBack }: NotificationsScreenProps) {
   const { accessToken } = useAuth();
-  const [items, setItems] = useState<NotificationItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = 'notifications:mine';
+  const [items, setItems] = useState<NotificationItem[]>(
+    () => queryCache.get<NotificationItem[]>(cacheKey) ?? [],
+  );
+  const [loading, setLoading] = useState(() => !queryCache.get(cacheKey));
+  const [syncing, setSyncing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
     async (isRefresh = false) => {
       if (!accessToken) return;
+      const cached = queryCache.get<NotificationItem[]>(cacheKey);
       if (isRefresh) setRefreshing(true);
-      else setLoading(true);
+      else if (cached) {
+        setItems(cached);
+        setLoading(false);
+        setSyncing(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
       try {
         const res = await notificationsApi.listMine(accessToken);
+        queryCache.set(cacheKey, res.data);
         setItems(res.data);
       } catch (err) {
-        setError(err instanceof ApiClientError ? err.message : 'Unable to load notifications.');
+        if (!cached) {
+          setError(err instanceof ApiClientError ? err.message : 'Unable to load notifications.');
+        }
       } finally {
         setLoading(false);
+        setSyncing(false);
         setRefreshing(false);
       }
     },
@@ -43,13 +60,16 @@ export function NotificationsScreen({ onBack }: NotificationsScreenProps) {
 
   const handleMarkRead = async (id: string) => {
     if (!accessToken) return;
+    const prev = items;
+    const next = items.map((n) => (n.id === id ? { ...n, readAt: new Date().toISOString() } : n));
+    // Update immediately first, then sync with server
+    setItems(next);
+    queryCache.set(cacheKey, next);
     try {
       await notificationsApi.markRead(accessToken, id);
-      setItems((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, readAt: new Date().toISOString() } : n)),
-      );
     } catch {
-      // Ignore transient mark-read failure
+      setItems(prev);
+      queryCache.set(cacheKey, prev);
     }
   };
 
@@ -60,12 +80,12 @@ export function NotificationsScreen({ onBack }: NotificationsScreenProps) {
           <Text style={styles.backArrow}>←</Text>
         </Pressable>
         <Text style={styles.navTitle}>Notifications</Text>
-        <View style={styles.navSpacer} />
+        <View style={styles.navSpacer}>{syncing ? <SyncingPill /> : null}</View>
       </View>
 
-      {loading ? (
-        <LoadingState message="Loading notifications..." />
-      ) : error ? (
+      {loading && items.length === 0 ? (
+        <ListRowsSkeleton rows={5} />
+      ) : error && items.length === 0 ? (
         <ErrorState message={error} onRetry={() => void load(false)} />
       ) : items.length === 0 ? (
         <EmptyState
@@ -121,7 +141,7 @@ const styles = StyleSheet.create({
     fontSize: 24,
     color: colors.ivory,
   },
-  navSpacer: { width: 32 },
+  navSpacer: { width: 32, alignItems: 'flex-end' },
   list: {
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.xxl,

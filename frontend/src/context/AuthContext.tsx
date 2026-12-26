@@ -7,6 +7,7 @@ import {
   getRefreshToken,
   saveRefreshToken,
 } from '../storage/secure-token-store';
+import { queryCache } from '../storage/query-cache';
 
 export type WorkspaceMode = 'ATTENDEE' | 'ORGANIZER' | 'STAFF';
 
@@ -25,6 +26,7 @@ interface AuthContextValue {
   }) => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  patchUserOptimistic: (patch: Partial<UserProfile>) => void;
   switchWorkspace: (workspace: WorkspaceMode) => void;
 }
 
@@ -75,6 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     const session = await authApi.login({ email, password });
+    queryCache.clear();
     await saveRefreshToken(session.refreshToken);
     setAccessToken(session.accessToken);
     setUser(session.user);
@@ -90,6 +93,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       registerAsOrganizer?: boolean;
     }) => {
       const session = await authApi.register(input);
+      queryCache.clear();
       await saveRefreshToken(session.refreshToken);
       setAccessToken(session.accessToken);
       setUser(session.user);
@@ -100,6 +104,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     const storedRefresh = await getRefreshToken();
+    queryCache.clear();
+    await clearRefreshToken();
+    setAccessToken(null);
+    setUser(null);
+    setActiveWorkspace('ATTENDEE');
     if (storedRefresh) {
       try {
         await authApi.logout(storedRefresh);
@@ -107,10 +116,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Proceed with local session teardown even if offline
       }
     }
-    await clearRefreshToken();
-    setAccessToken(null);
-    setUser(null);
-    setActiveWorkspace('ATTENDEE');
   }, []);
 
   const refreshProfile = useCallback(async () => {
@@ -118,6 +123,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const profile = await usersApi.getMe(accessToken);
     setUser(profile);
   }, [accessToken]);
+
+  const patchUserOptimistic = useCallback((patch: Partial<UserProfile>) => {
+    setUser((prev) => (prev ? { ...prev, ...patch } : prev));
+  }, []);
 
   const switchWorkspace = useCallback(
     (workspace: WorkspaceMode) => {
@@ -152,6 +161,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signUp,
         signOut,
         refreshProfile,
+        patchUserOptimistic,
         switchWorkspace,
       }}
     >

@@ -14,7 +14,9 @@ import { eventsApi, type PublicEventSummary } from '../../api/endpoints';
 import { LuxuryArchEmblem } from '../../components/ArchMotif';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
-import { EmptyState, ErrorState, LoadingState } from '../../components/StateView';
+import { DiscoverSkeleton, SyncingPill } from '../../components/Skeleton';
+import { EmptyState, ErrorState } from '../../components/StateView';
+import { queryCache } from '../../storage/query-cache';
 import { colors } from '../../theme/colors';
 import { fonts, formatShortDate, formatTimeOnly, radii, spacing } from '../../theme/tokens';
 
@@ -29,26 +31,41 @@ export function DiscoverScreen({ onSelectEvent }: DiscoverScreenProps) {
   const [cityFilter, setCityFilter] = useState('');
   const [category, setCategory] = useState('All');
   const [filterMode, setFilterMode] = useState(false);
-  const [events, setEvents] = useState<PublicEventSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCacheKey = `events:public::All`;
+  const [events, setEvents] = useState<PublicEventSummary[]>(
+    () => queryCache.get<PublicEventSummary[]>(initialCacheKey) ?? [],
+  );
+  const [loading, setLoading] = useState(() => !queryCache.get(initialCacheKey));
+  const [syncing, setSyncing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadEvents = useCallback(
     async (isRefresh = false) => {
+      const cacheKey = `events:public:${search.trim()}:${category}`;
+      const cached = queryCache.get<PublicEventSummary[]>(cacheKey);
+
       if (isRefresh) {
         setRefreshing(true);
+      } else if (cached) {
+        setEvents(cached);
+        setLoading(false);
+        setSyncing(true);
       } else {
         setLoading(true);
       }
       setError(null);
       try {
         const res = await eventsApi.listPublic({ search, category });
+        queryCache.set(cacheKey, res.data);
         setEvents(res.data);
       } catch (err) {
-        setError(err instanceof ApiClientError ? err.message : 'Failed to load events.');
+        if (!cached) {
+          setError(err instanceof ApiClientError ? err.message : 'Failed to load events.');
+        }
       } finally {
         setLoading(false);
+        setSyncing(false);
         setRefreshing(false);
       }
     },
@@ -155,7 +172,10 @@ export function DiscoverScreen({ onSelectEvent }: DiscoverScreenProps) {
     <View style={styles.container}>
       <View style={styles.topHeader}>
         <View style={styles.topBar}>
-          <Text style={styles.brandWordmark}>GatePass</Text>
+          <View style={styles.brandRow}>
+            <Text style={styles.brandWordmark}>GatePass</Text>
+            {syncing ? <SyncingPill /> : null}
+          </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Search and filter events"
@@ -199,9 +219,9 @@ export function DiscoverScreen({ onSelectEvent }: DiscoverScreenProps) {
         </ScrollView>
       </View>
 
-      {loading ? (
-        <LoadingState message="Curating published events..." />
-      ) : error ? (
+      {loading && events.length === 0 ? (
+        <DiscoverSkeleton />
+      ) : error && events.length === 0 ? (
         <ErrorState message={error} onRetry={() => void loadEvents(false)} />
       ) : filteredEvents.length === 0 ? (
         <EmptyState
@@ -288,6 +308,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
   },
   brandWordmark: {
     fontFamily: fonts.serifMedium,

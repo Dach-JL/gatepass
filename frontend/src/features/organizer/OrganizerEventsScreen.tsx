@@ -3,9 +3,11 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'rea
 import { ApiClientError } from '../../api/client';
 import { organizerApi, type OrganizerEventItem } from '../../api/endpoints';
 import { Button } from '../../components/Button';
-import { EmptyState, ErrorState, LoadingState } from '../../components/StateView';
+import { OrganizerDashboardSkeleton, SyncingPill } from '../../components/Skeleton';
+import { EmptyState, ErrorState } from '../../components/StateView';
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
+import { queryCache } from '../../storage/query-cache';
 import { colors } from '../../theme/colors';
 import { fonts, formatShortDate, radii, spacing } from '../../theme/tokens';
 
@@ -19,24 +21,39 @@ export function OrganizerEventsScreen({
   onCreateEvent,
 }: OrganizerEventsScreenProps) {
   const { accessToken } = useAuth();
-  const [events, setEvents] = useState<OrganizerEventItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = 'org:events';
+  const [events, setEvents] = useState<OrganizerEventItem[]>(
+    () => queryCache.get<OrganizerEventItem[]>(cacheKey) ?? [],
+  );
+  const [loading, setLoading] = useState(() => !queryCache.get(cacheKey));
+  const [syncing, setSyncing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
     async (isRefresh = false) => {
       if (!accessToken) return;
+      const cached = queryCache.get<OrganizerEventItem[]>(cacheKey);
       if (isRefresh) setRefreshing(true);
-      else setLoading(true);
+      else if (cached) {
+        setEvents(cached);
+        setLoading(false);
+        setSyncing(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
       try {
         const res = await organizerApi.listMyEvents(accessToken);
+        queryCache.set(cacheKey, res.data);
         setEvents(res.data);
       } catch (err) {
-        setError(err instanceof ApiClientError ? err.message : 'Unable to load organizer events.');
+        if (!cached) {
+          setError(err instanceof ApiClientError ? err.message : 'Unable to load organizer events.');
+        }
       } finally {
         setLoading(false);
+        setSyncing(false);
         setRefreshing(false);
       }
     },
@@ -56,7 +73,10 @@ export function OrganizerEventsScreen({
       <View style={styles.header}>
         <View style={styles.headerRow}>
           <View>
-            <Text style={styles.eyebrow}>Organizer</Text>
+            <View style={styles.eyebrowRow}>
+              <Text style={styles.eyebrow}>Organizer</Text>
+              {syncing ? <SyncingPill /> : null}
+            </View>
             <Text style={styles.title}>Overview</Text>
           </View>
           <Button label="Create event" onPress={onCreateEvent} style={styles.newBtn} />
@@ -82,9 +102,9 @@ export function OrganizerEventsScreen({
         </View>
       </View>
 
-      {loading ? (
-        <LoadingState message="Loading your events..." />
-      ) : error ? (
+      {loading && events.length === 0 ? (
+        <OrganizerDashboardSkeleton />
+      ) : error && events.length === 0 ? (
         <ErrorState message={error} onRetry={() => void load(false)} />
       ) : events.length === 0 ? (
         <EmptyState
@@ -140,6 +160,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.md,
+  },
+  eyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
   },
   eyebrow: {
     fontFamily: fonts.serifMedium,

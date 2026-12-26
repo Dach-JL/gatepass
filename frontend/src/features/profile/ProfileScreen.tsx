@@ -41,8 +41,15 @@ export function ProfileScreen({
   onOpenNotifications,
   onRequireAuth,
 }: ProfileScreenProps) {
-  const { user, accessToken, activeWorkspace, switchWorkspace, refreshProfile, signOut } =
-    useAuth();
+  const {
+    user,
+    accessToken,
+    activeWorkspace,
+    switchWorkspace,
+    refreshProfile,
+    patchUserOptimistic,
+    signOut,
+  } = useAuth();
   const [view, setView] = useState<ProfileView>('main');
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
@@ -76,17 +83,25 @@ export function ProfileScreen({
   const initials = (user.displayName || user.email || 'G').trim().charAt(0).toUpperCase();
 
   const handleSave = async () => {
+    const prevName = user.displayName;
+    const prevPhone = user.phone;
+    const nextName = displayName.trim();
+    const nextPhone = phone.trim();
+
+    // Update UI immediately first, then sync with server
+    patchUserOptimistic({ displayName: nextName, phone: nextPhone || null });
+    setFeedback('Personal details saved.');
     setSaving(true);
     setError(null);
-    setFeedback(null);
     try {
       await usersApi.updateMe(accessToken, {
-        displayName: displayName.trim(),
-        phone: phone.trim(),
+        displayName: nextName,
+        phone: nextPhone,
       });
       await refreshProfile();
-      setFeedback('Personal details saved.');
     } catch (err) {
+      patchUserOptimistic({ displayName: prevName, phone: prevPhone });
+      setFeedback(null);
       setError(err instanceof ApiClientError ? err.message : 'Unable to update profile.');
     } finally {
       setSaving(false);

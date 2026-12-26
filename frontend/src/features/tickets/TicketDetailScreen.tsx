@@ -5,9 +5,11 @@ import { ticketsApi, type AttendeeTicketDetail } from '../../api/endpoints';
 import { LuxuryMedallion } from '../../components/ArchMotif';
 import { Button } from '../../components/Button';
 import { QrCodeCard } from '../../components/QrCodeCard';
-import { ErrorState, LoadingState } from '../../components/StateView';
+import { DetailCardSkeleton, SyncingPill } from '../../components/Skeleton';
+import { ErrorState } from '../../components/StateView';
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
+import { queryCache } from '../../storage/query-cache';
 import { colors } from '../../theme/colors';
 import {
   fonts,
@@ -25,30 +27,45 @@ interface TicketDetailScreenProps {
 
 export function TicketDetailScreen({ ticketId, onBack }: TicketDetailScreenProps) {
   const { accessToken } = useAuth();
-  const [ticket, setTicket] = useState<AttendeeTicketDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `ticket:detail:${ticketId}`;
+  const [ticket, setTicket] = useState<AttendeeTicketDetail | null>(
+    () => queryCache.get<AttendeeTicketDetail>(cacheKey) ?? null,
+  );
+  const [loading, setLoading] = useState(() => !queryCache.get(cacheKey));
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadTicket = useCallback(async () => {
     if (!accessToken) return;
-    setLoading(true);
+    const cached = queryCache.get<AttendeeTicketDetail>(cacheKey);
+    if (cached) {
+      setTicket(cached);
+      setLoading(false);
+      setSyncing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const data = await ticketsApi.getDetail(accessToken, ticketId);
+      queryCache.set(cacheKey, data);
       setTicket(data);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to load ticket.');
+      if (!cached) {
+        setError(err instanceof ApiClientError ? err.message : 'Unable to load ticket.');
+      }
     } finally {
       setLoading(false);
+      setSyncing(false);
     }
-  }, [accessToken, ticketId]);
+  }, [accessToken, cacheKey, ticketId]);
 
   useEffect(() => {
     void loadTicket();
   }, [loadTicket]);
 
-  if (loading) {
-    return <LoadingState message="Loading invitation..." />;
+  if (loading && !ticket) {
+    return <DetailCardSkeleton />;
   }
 
   if (!ticket) {
@@ -61,7 +78,10 @@ export function TicketDetailScreen({ ticketId, onBack }: TicketDetailScreenProps
         <Pressable onPress={onBack} style={styles.backBtn} hitSlop={10}>
           <Text style={styles.backArrow}>←</Text>
         </Pressable>
-        <Text style={styles.navEyebrow}>Your invitation</Text>
+        <View style={styles.navCenter}>
+          <Text style={styles.navEyebrow}>Your invitation</Text>
+          {syncing ? <SyncingPill /> : null}
+        </View>
         <StatusBadge label={ticket.status} tone={getStatusTone(ticket.status)} />
       </View>
 
@@ -115,6 +135,7 @@ const styles = StyleSheet.create({
   },
   backBtn: { paddingVertical: 4, paddingRight: 12 },
   backArrow: { fontSize: 22, color: colors.gold },
+  navCenter: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   navEyebrow: {
     fontSize: 14,
     fontWeight: '500',

@@ -3,9 +3,11 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'rea
 import { ApiClientError } from '../../api/client';
 import { ticketsApi, type AttendeeTicketSummary } from '../../api/endpoints';
 import { Button } from '../../components/Button';
-import { EmptyState, ErrorState, LoadingState } from '../../components/StateView';
+import { ListRowsSkeleton, SyncingPill } from '../../components/Skeleton';
+import { EmptyState, ErrorState } from '../../components/StateView';
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
+import { queryCache } from '../../storage/query-cache';
 import { colors } from '../../theme/colors';
 import { fonts, formatShortDate, formatTimeOnly, spacing } from '../../theme/tokens';
 
@@ -19,8 +21,12 @@ export function TicketWalletScreen({
   onRequireAuth,
 }: TicketWalletScreenProps) {
   const { accessToken } = useAuth();
-  const [tickets, setTickets] = useState<AttendeeTicketSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = 'tickets:mine';
+  const [tickets, setTickets] = useState<AttendeeTicketSummary[]>(
+    () => queryCache.get<AttendeeTicketSummary[]>(cacheKey) ?? [],
+  );
+  const [loading, setLoading] = useState(() => Boolean(accessToken) && !queryCache.get(cacheKey));
+  const [syncing, setSyncing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,16 +36,27 @@ export function TicketWalletScreen({
         setLoading(false);
         return;
       }
+      const cached = queryCache.get<AttendeeTicketSummary[]>(cacheKey);
       if (isRefresh) setRefreshing(true);
-      else setLoading(true);
+      else if (cached) {
+        setTickets(cached);
+        setLoading(false);
+        setSyncing(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
       try {
         const data = await ticketsApi.listMine(accessToken);
+        queryCache.set(cacheKey, data);
         setTickets(data);
       } catch (err) {
-        setError(err instanceof ApiClientError ? err.message : 'Unable to load tickets.');
+        if (!cached) {
+          setError(err instanceof ApiClientError ? err.message : 'Unable to load tickets.');
+        }
       } finally {
         setLoading(false);
+        setSyncing(false);
         setRefreshing(false);
       }
     },
@@ -66,14 +83,17 @@ export function TicketWalletScreen({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.eyebrow}>GatePass</Text>
+        <View style={styles.headerRow}>
+          <Text style={styles.eyebrow}>GatePass</Text>
+          {syncing ? <SyncingPill /> : null}
+        </View>
         <Text style={styles.title}>My invitations</Text>
         <Text style={styles.subtitle}>Tap an invitation to present your QR pass</Text>
       </View>
 
-      {loading ? (
-        <LoadingState message="Loading invitations..." />
-      ) : error ? (
+      {loading && tickets.length === 0 ? (
+        <ListRowsSkeleton rows={4} />
+      ) : error && tickets.length === 0 ? (
         <ErrorState message={error} onRetry={() => void loadTickets(false)} />
       ) : tickets.length === 0 ? (
         <EmptyState
@@ -136,6 +156,11 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   eyebrow: {
     fontFamily: fonts.serifMedium,

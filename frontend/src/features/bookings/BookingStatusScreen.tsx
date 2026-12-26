@@ -12,9 +12,11 @@ import {
 import { LuxuryMedallion } from '../../components/ArchMotif';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
-import { ErrorState, LoadingState } from '../../components/StateView';
+import { DetailCardSkeleton, SyncingPill } from '../../components/Skeleton';
+import { ErrorState } from '../../components/StateView';
 import { getStatusTone, StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
+import { queryCache } from '../../storage/query-cache';
 import { colors } from '../../theme/colors';
 import { fonts, formatEventDate, formatMoney, radii, spacing } from '../../theme/tokens';
 
@@ -29,10 +31,16 @@ export function BookingStatusScreen({
   onBack,
   onOpenTickets,
 }: BookingStatusScreenProps) {
-  const { accessToken } = useAuth();
-  const [booking, setBooking] = useState<BookingDetail | null>(null);
-  const [paymentIntent, setPaymentIntent] = useState<PaymentIntentResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { accessToken, user } = useAuth();
+  const cacheKey = `booking:detail:${bookingId}`;
+  const [booking, setBooking] = useState<BookingDetail | null>(
+    () => queryCache.get<BookingDetail>(cacheKey) ?? null,
+  );
+  const [paymentIntent, setPaymentIntent] = useState<PaymentIntentResponse | null>(
+    () => queryCache.get<BookingDetail>(cacheKey)?.payments?.[0] ?? null,
+  );
+  const [loading, setLoading] = useState(() => !queryCache.get(cacheKey));
+  const [syncing, setSyncing] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -43,10 +51,20 @@ export function BookingStatusScreen({
 
   const loadBooking = useCallback(async () => {
     if (!accessToken) return;
-    setLoading(true);
+    const cached = queryCache.get<BookingDetail>(cacheKey);
+    if (cached) {
+      setBooking(cached);
+      const cachedPayment = cached.payments?.[0] ?? null;
+      if (cachedPayment) setPaymentIntent(cachedPayment);
+      setLoading(false);
+      setSyncing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const data = await bookingsApi.getById(accessToken, bookingId);
+      queryCache.set(cacheKey, data);
       setBooking(data);
       const latestPayment = data.payments?.[0] ?? null;
       if (latestPayment) {
@@ -56,11 +74,14 @@ export function BookingStatusScreen({
         }
       }
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to load booking.');
+      if (!cached) {
+        setError(err instanceof ApiClientError ? err.message : 'Unable to load booking.');
+      }
     } finally {
       setLoading(false);
+      setSyncing(false);
     }
-  }, [accessToken, bookingId]);
+  }, [accessToken, bookingId, cacheKey]);
 
   useEffect(() => {
     void loadBooking();
@@ -127,19 +148,46 @@ export function BookingStatusScreen({
       return;
     }
 
+    const prevPayment = paymentIntent;
+    const prevPicked = pickedImageDataUrl;
+    const optimisticProof = {
+      submittedBy: user?.id ?? 'attendee',
+      submittedAt: new Date().toISOString(),
+      transactionReference: txRef.trim() || null,
+      note: note.trim() || null,
+      proofImageUrl: pickedImageDataUrl,
+    };
+
+    // Update UI immediately first, then sync with server
+    setPaymentIntent({
+      ...paymentIntent,
+      metadataJson: {
+        ...paymentIntent.metadataJson,
+        manualProof: optimisticProof,
+      },
+    });
+    setPickedImageDataUrl(null);
+    setFeedback('Payment screenshot submitted. Syncing with organizer queue...');
     setActionLoading(true);
     setError(null);
-    setFeedback(null);
+
     try {
       const updated = await paymentsApi.submitProof(accessToken, paymentIntent.id, {
-        proofImageUrl: pickedImageDataUrl,
+        proofImageUrl: prevPicked,
         transactionReference: txRef.trim() || undefined,
         note: note.trim() || undefined,
       });
       setPaymentIntent(updated);
-      setPickedImageDataUrl(null);
+      if (booking) {
+        const nextBooking = { ...booking, payments: [updated] };
+        setBooking(nextBooking);
+        queryCache.set(cacheKey, nextBooking);
+      }
       setFeedback('Payment screenshot submitted. The organizer will review and issue your tickets.');
     } catch (err) {
+      setPaymentIntent(prevPayment);
+      setPickedImageDataUrl(prevPicked);
+      setFeedback(null);
       setError(err instanceof ApiClientError ? err.message : 'Could not upload payment proof.');
     } finally {
       setActionLoading(false);
@@ -148,20 +196,35 @@ export function BookingStatusScreen({
 
   const handleCancel = async () => {
     if (!accessToken || !booking) return;
+    const prevBooking = booking;
+    const optimisticBooking: BookingDetail = {
+      ...booking,
+      status: BookingStatus.CANCELLED,
+      cancelledAt: new Date().toISOString(),
+    };
+
+    // Update status immediately first, then sync with backend
+    setBooking(optimisticBooking);
+    queryCache.set(cacheKey, optimisticBooking);
     setActionLoading(true);
     setError(null);
+
     try {
       await bookingsApi.cancel(accessToken, booking.id, 'Cancelled from mobile app');
+      queryCache.invalidatePrefix('bookings:');
+      queryCache.invalidatePrefix('events:');
       await loadBooking();
     } catch (err) {
+      setBooking(prevBooking);
+      queryCache.set(cacheKey, prevBooking);
       setError(err instanceof ApiClientError ? err.message : 'Could not cancel booking.');
     } finally {
       setActionLoading(false);
     }
   };
 
-  if (loading) {
-    return <LoadingState message="Loading reservation details..." />;
+  if (loading && !booking) {
+    return <DetailCardSkeleton />;
   }
 
   if (!booking) {
@@ -208,7 +271,7 @@ export function BookingStatusScreen({
           <Text style={styles.backArrow}>←</Text>
         </Pressable>
         <Text style={styles.navEyebrow}>{isPaymentActive ? 'Payment' : 'Your reservation'}</Text>
-        <View style={styles.navSpacer} />
+        <View style={styles.navSpacer}>{syncing ? <SyncingPill /> : null}</View>
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
@@ -421,7 +484,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     color: colors.gold,
   },
-  navSpacer: { width: 32 },
+  navSpacer: { width: 32, alignItems: 'flex-end' },
   content: {
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.xxl,

@@ -5,6 +5,7 @@ import { organizerApi, type OrganizerEventItem } from '../../api/endpoints';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
 import { useAuth } from '../../context/AuthContext';
+import { queryCache } from '../../storage/query-cache';
 import { colors } from '../../theme/colors';
 import { fonts, radii, spacing } from '../../theme/tokens';
 
@@ -70,6 +71,7 @@ export function CreateEventScreen({ onCreated }: CreateEventScreenProps) {
         paymentAccountName: paymentAccountName.trim() || undefined,
         paymentAccountNumber: paymentAccountNumber.trim() || undefined,
       });
+      queryCache.invalidate('org:events');
       onCreated(created);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Unable to create draft event.');

@@ -3,8 +3,10 @@ import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { ApiClientError } from '../../api/client';
 import { staffApi, type StaffAssignedEvent } from '../../api/endpoints';
 import { Button } from '../../components/Button';
-import { EmptyState, ErrorState, LoadingState } from '../../components/StateView';
+import { ListRowsSkeleton, SyncingPill } from '../../components/Skeleton';
+import { EmptyState, ErrorState } from '../../components/StateView';
 import { useAuth } from '../../context/AuthContext';
+import { queryCache } from '../../storage/query-cache';
 import { colors } from '../../theme/colors';
 import { fonts, formatShortDate, formatTimeOnly, spacing } from '../../theme/tokens';
 
@@ -18,24 +20,39 @@ export function AssignedEventsScreen({
   onOpenHistory,
 }: AssignedEventsScreenProps) {
   const { accessToken } = useAuth();
-  const [events, setEvents] = useState<StaffAssignedEvent[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = 'staff:events';
+  const [events, setEvents] = useState<StaffAssignedEvent[]>(
+    () => queryCache.get<StaffAssignedEvent[]>(cacheKey) ?? [],
+  );
+  const [loading, setLoading] = useState(() => !queryCache.get(cacheKey));
+  const [syncing, setSyncing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
     async (isRefresh = false) => {
       if (!accessToken) return;
+      const cached = queryCache.get<StaffAssignedEvent[]>(cacheKey);
       if (isRefresh) setRefreshing(true);
-      else setLoading(true);
+      else if (cached) {
+        setEvents(cached);
+        setLoading(false);
+        setSyncing(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
       try {
         const data = await staffApi.listAssignedEvents(accessToken);
+        queryCache.set(cacheKey, data);
         setEvents(data);
       } catch (err) {
-        setError(err instanceof ApiClientError ? err.message : 'Unable to load assigned events.');
+        if (!cached) {
+          setError(err instanceof ApiClientError ? err.message : 'Unable to load assigned events.');
+        }
       } finally {
         setLoading(false);
+        setSyncing(false);
         setRefreshing(false);
       }
     },
@@ -49,14 +66,17 @@ export function AssignedEventsScreen({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.eyebrow}>Entry staff</Text>
+        <View style={styles.eyebrowRow}>
+          <Text style={styles.eyebrow}>Entry staff</Text>
+          {syncing ? <SyncingPill /> : null}
+        </View>
         <Text style={styles.title}>Your doors</Text>
         <Text style={styles.subtitle}>Select an assigned event to validate guest invitations</Text>
       </View>
 
-      {loading ? (
-        <LoadingState message="Loading assigned events..." />
-      ) : error ? (
+      {loading && events.length === 0 ? (
+        <ListRowsSkeleton rows={3} />
+      ) : error && events.length === 0 ? (
         <ErrorState message={error} onRetry={() => void load(false)} />
       ) : events.length === 0 ? (
         <EmptyState
@@ -119,6 +139,11 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
+  },
+  eyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
   },
   eyebrow: {
     fontFamily: fonts.serifMedium,
