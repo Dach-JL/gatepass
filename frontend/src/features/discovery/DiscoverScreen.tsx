@@ -8,10 +8,10 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Path, Svg } from 'react-native-svg';
 import { ApiClientError } from '../../api/client';
 import { eventsApi, type PublicEventSummary } from '../../api/endpoints';
 import { LuxuryArchEmblem } from '../../components/ArchMotif';
+import { BorderBeamSearch } from '../../components/BorderBeamSearch';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
 import { DiscoverSkeleton, SyncingPill } from '../../components/Skeleton';
@@ -89,7 +89,8 @@ export function DiscoverScreen({ onSelectEvent }: DiscoverScreenProps) {
     );
   }, [events, cityFilter]);
 
-  const hasActiveFilter = search.trim().length > 0 || category !== 'All' || cityFilter.trim().length > 0;
+  const hasFilterDrawer = category !== 'All' || cityFilter.trim().length > 0;
+  const hasActiveFilter = search.trim().length > 0 || hasFilterDrawer;
   const featured = !hasActiveFilter && filteredEvents.length > 0 ? filteredEvents[0] : null;
   const listEvents = featured ? filteredEvents.slice(1) : filteredEvents;
 
@@ -119,13 +120,15 @@ export function DiscoverScreen({ onSelectEvent }: DiscoverScreenProps) {
         </View>
 
         <ScrollView contentContainerStyle={styles.filterContent} keyboardShouldPersistTaps="handled">
-          <Input
-            label="Event or venue"
-            placeholder="Title, venue, description..."
-            value={search}
-            onChangeText={setSearch}
-            returnKeyType="search"
-          />
+          <Text style={styles.fieldLabel}>Event or venue</Text>
+          <View style={styles.filterBeamWrap}>
+            <BorderBeamSearch
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Title, venue, description..."
+              autoFocus
+            />
+          </View>
 
           <Input
             label="City"
@@ -176,26 +179,25 @@ export function DiscoverScreen({ onSelectEvent }: DiscoverScreenProps) {
             <Text style={styles.brandWordmark}>GatePass</Text>
             {syncing ? <SyncingPill /> : null}
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Search and filter events"
-            onPress={() => setFilterMode(true)}
-            style={styles.searchIconBtn}
-            hitSlop={10}
-          >
-            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-              <Path
-                d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM21 21l-4.35-4.35"
-                stroke={colors.gold}
-                strokeWidth={1.7}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
-          </Pressable>
+          <View style={styles.liveCountPill}>
+            <Text style={styles.liveCountText}>
+              {cityFilter.trim()
+                ? cityFilter.trim()
+                : `${filteredEvents.length} ${filteredEvents.length === 1 ? 'event' : 'events'}`}
+            </Text>
+          </View>
         </View>
 
         <Text style={styles.heroHeading}>An evening worth{'\n'}keeping</Text>
+
+        <View style={styles.beamSearchWrap}>
+          <BorderBeamSearch
+            value={search}
+            onChangeText={setSearch}
+            onPressFilter={() => setFilterMode(true)}
+            filterActive={hasFilterDrawer}
+          />
+        </View>
 
         <ScrollView
           horizontal
@@ -256,19 +258,26 @@ export function DiscoverScreen({ onSelectEvent }: DiscoverScreenProps) {
                 accessibilityRole="button"
                 accessibilityLabel={`Featured event ${featured.title}`}
                 onPress={() => onSelectEvent(featured.id)}
-                style={({ pressed }) => [styles.featuredWrap, pressed && styles.rowPressed]}
+                style={({ pressed }) => [styles.featuredCard, pressed && styles.rowPressed]}
               >
-                <LuxuryArchEmblem variant="waves" height={176} />
-                <View style={styles.featuredMetaWrap}>
+                <View style={styles.featuredArchCenter}>
+                  <LuxuryArchEmblem variant="waves" height={164} />
+                </View>
+
+                <View style={styles.featuredFooter}>
                   <View style={styles.featuredLeft}>
-                    <Text style={styles.featuredTag}>{featured.category}</Text>
+                    <View style={styles.featuredBadgeRow}>
+                      <Text style={styles.featuredTag}>Featured · {featured.category}</Text>
+                    </View>
                     <Text style={styles.featuredTitle}>{featured.title}</Text>
                     <Text style={styles.rowSub}>
                       {formatShortDate(featured.startsAt)} · {formatTimeOnly(featured.startsAt)} ·{' '}
                       {featured.venueName}, {featured.city}
                     </Text>
                   </View>
-                  <Text style={styles.rowActionGold}>View</Text>
+                  <View style={styles.viewPill}>
+                    <Text style={styles.viewPillText}>View</Text>
+                  </View>
                 </View>
               </Pressable>
             ) : undefined
@@ -278,15 +287,16 @@ export function DiscoverScreen({ onSelectEvent }: DiscoverScreenProps) {
               accessibilityRole="button"
               accessibilityLabel={`View event ${item.title}`}
               onPress={() => onSelectEvent(item.id)}
-              style={({ pressed }) => [styles.eventRow, pressed && styles.rowPressed]}
+              style={({ pressed }) => [styles.eventCard, pressed && styles.rowPressed]}
             >
               <View style={styles.rowLeft}>
+                <Text style={styles.itemCategory}>{item.category}</Text>
                 <Text style={styles.eventTitle}>{item.title}</Text>
                 <Text style={styles.rowSub}>
                   {formatShortDate(item.startsAt)} · {item.venueName}, {item.city}
                 </Text>
               </View>
-              <Text style={styles.rowActionGold}>{item.category}</Text>
+              <Text style={styles.rowArrowGold}>›</Text>
             </Pressable>
           )}
         />
@@ -316,25 +326,32 @@ const styles = StyleSheet.create({
   },
   brandWordmark: {
     fontFamily: fonts.serifMedium,
-    fontSize: 20,
+    fontSize: 21,
     letterSpacing: 0.6,
     color: colors.gold,
   },
-  searchIconBtn: {
-    width: 38,
-    height: 38,
+  liveCountPill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 4,
     borderRadius: radii.full,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     backgroundColor: colors.surfaceInput,
-    alignItems: 'center',
-    justifyContent: 'center',
+  },
+  liveCountText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.mutedSage,
+    letterSpacing: 0.3,
   },
   heroHeading: {
     fontFamily: fonts.serifRegular,
     fontSize: 34,
     lineHeight: 38,
     color: colors.ivory,
+    marginTop: spacing.md,
+  },
+  beamSearchWrap: {
     marginTop: spacing.md,
   },
   chipRow: {
@@ -370,17 +387,23 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xs,
     paddingBottom: spacing.xxl,
+    gap: spacing.sm,
   },
-  featuredWrap: {
+  featuredCard: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    padding: spacing.lg,
+    marginBottom: spacing.xs,
+  },
+  featuredArchCenter: {
     alignItems: 'center',
-    paddingTop: spacing.md,
-    paddingBottom: spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
+    paddingVertical: spacing.xs,
   },
-  featuredMetaWrap: {
-    width: '100%',
+  featuredFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
@@ -390,38 +413,65 @@ const styles = StyleSheet.create({
   featuredLeft: {
     flex: 1,
   },
+  featuredBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
   featuredTag: {
     fontSize: 11,
-    letterSpacing: 1.2,
+    letterSpacing: 1.1,
     textTransform: 'uppercase',
     color: colors.gold,
-    marginBottom: 4,
+    fontWeight: '600',
   },
   featuredTitle: {
     fontFamily: fonts.serifRegular,
-    fontSize: 26,
-    lineHeight: 30,
+    fontSize: 27,
+    lineHeight: 31,
     color: colors.ivory,
   },
-  eventRow: {
+  viewPill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(223, 193, 120, 0.16)',
+    borderWidth: 1,
+    borderColor: colors.gold,
+  },
+  viewPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.goldLight,
+  },
+  eventCard: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    padding: spacing.lg,
+    borderRadius: 14,
+    backgroundColor: colors.surfaceInput,
+    borderWidth: 1,
     borderColor: colors.borderSubtle,
     gap: spacing.md,
   },
   rowPressed: {
-    opacity: 0.72,
+    opacity: 0.78,
   },
   rowLeft: {
     flex: 1,
-    gap: 4,
+    gap: 3,
+  },
+  itemCategory: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: colors.gold,
   },
   eventTitle: {
     fontFamily: fonts.serifRegular,
-    fontSize: 21,
+    fontSize: 22,
     lineHeight: 26,
     color: colors.ivory,
   },
@@ -430,10 +480,10 @@ const styles = StyleSheet.create({
     color: colors.mutedSage,
     marginTop: 2,
   },
-  rowActionGold: {
-    fontSize: 13,
-    fontWeight: '600',
+  rowArrowGold: {
+    fontSize: 22,
     color: colors.gold,
+    fontWeight: '500',
   },
   navBar: {
     flexDirection: 'row',
@@ -461,6 +511,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.lg,
     paddingBottom: spacing.xxl,
+  },
+  filterBeamWrap: {
+    marginBottom: spacing.md,
   },
   fieldLabel: {
     fontSize: 12,
