@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { OrganizerEventItem, StaffAssignedEvent } from '../api/endpoints';
+import { DockTabBar } from '../components/DockTabBar';
 import { DiscoverSkeleton } from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
 import { AuthFlowScreen } from '../features/auth/AuthScreens';
@@ -19,8 +20,6 @@ import { ProfileScreen } from '../features/profile/ProfileScreen';
 import { AssignedEventsScreen } from '../features/staff/AssignedEventsScreen';
 import { TicketDetailScreen } from '../features/tickets/TicketDetailScreen';
 import { TicketWalletScreen } from '../features/tickets/TicketWalletScreen';
-import { colors } from '../theme/colors';
-import { spacing } from '../theme/tokens';
 
 type AttendeeTab = 'discover' | 'tickets' | 'bookings' | 'profile';
 type OrganizerTab = 'orgEvents' | 'createEvent' | 'profile';
@@ -168,33 +167,15 @@ export function RootNavigator() {
             />
           ) : null}
         </View>
-        <SafeAreaView edges={['bottom']} style={styles.tabBarWrap}>
-          <View style={styles.tabBar}>
-            {(
-              [
-                { key: 'orgEvents', label: 'My events' },
-                { key: 'createEvent', label: 'Create' },
-                { key: 'profile', label: 'Profile' },
-              ] as const
-            ).map((item) => {
-              const active = organizerTab === item.key;
-              return (
-                <Pressable
-                  key={item.key}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => setOrganizerTab(item.key)}
-                  style={styles.tabItem}
-                >
-                  <View style={[styles.tabIndicator, active && styles.tabIndicatorActive]} />
-                  <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </SafeAreaView>
+        <DockTabBar
+          activeKey={organizerTab}
+          onSelect={setOrganizerTab}
+          items={[
+            { key: 'orgEvents', label: 'My events', icon: 'orgEvents' },
+            { key: 'createEvent', label: 'Create', icon: 'createEvent' },
+            { key: 'profile', label: 'Profile', icon: 'profile' },
+          ]}
+        />
       </SafeAreaView>
     );
   }
@@ -216,32 +197,14 @@ export function RootNavigator() {
             />
           ) : null}
         </View>
-        <SafeAreaView edges={['bottom']} style={styles.tabBarWrap}>
-          <View style={styles.tabBar}>
-            {(
-              [
-                { key: 'assignedEvents', label: 'Your doors' },
-                { key: 'profile', label: 'Profile' },
-              ] as const
-            ).map((item) => {
-              const active = staffTab === item.key;
-              return (
-                <Pressable
-                  key={item.key}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => setStaffTab(item.key)}
-                  style={styles.tabItem}
-                >
-                  <View style={[styles.tabIndicator, active && styles.tabIndicatorActive]} />
-                  <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </SafeAreaView>
+        <DockTabBar
+          activeKey={staffTab}
+          onSelect={setStaffTab}
+          items={[
+            { key: 'assignedEvents', label: 'Your doors', icon: 'assignedEvents' },
+            { key: 'profile', label: 'Profile', icon: 'profile' },
+          ]}
+        />
       </SafeAreaView>
     );
   }
@@ -277,34 +240,16 @@ export function RootNavigator() {
         ) : null}
       </View>
 
-      <SafeAreaView edges={['bottom']} style={styles.tabBarWrap}>
-        <View style={styles.tabBar}>
-          {(
-            [
-              { key: 'discover', label: 'Discover' },
-              { key: 'tickets', label: 'Invitations' },
-              { key: 'bookings', label: 'Bookings' },
-              { key: 'profile', label: 'Profile' },
-            ] as const
-          ).map((item) => {
-            const active = attendeeTab === item.key;
-            return (
-              <Pressable
-                key={item.key}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                onPress={() => setAttendeeTab(item.key)}
-                style={styles.tabItem}
-              >
-                <View style={[styles.tabIndicator, active && styles.tabIndicatorActive]} />
-                <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </SafeAreaView>
+      <DockTabBar
+        activeKey={attendeeTab}
+        onSelect={setAttendeeTab}
+        items={[
+          { key: 'discover', label: 'Discover', icon: 'discover' },
+          { key: 'tickets', label: 'Invitations', icon: 'tickets' },
+          { key: 'bookings', label: 'Bookings', icon: 'bookings' },
+          { key: 'profile', label: 'Profile', icon: 'profile' },
+        ]}
+      />
     </SafeAreaView>
   );
 }
@@ -316,40 +261,5 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-  },
-  tabBarWrap: {
-    backgroundColor: colors.obsidianBottom,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-  },
-  tabBar: {
-    flexDirection: 'row',
-    height: 58,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.xs,
-  },
-  tabIndicator: {
-    width: 24,
-    height: 2,
-    borderRadius: 1,
-    marginBottom: 5,
-    backgroundColor: 'transparent',
-  },
-  tabIndicatorActive: {
-    backgroundColor: colors.gold,
-  },
-  tabLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: colors.mutedSage,
-    letterSpacing: 0.3,
-  },
-  tabLabelActive: {
-    color: colors.gold,
-    fontWeight: '600',
   },
 });
