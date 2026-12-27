@@ -4,6 +4,7 @@ import { ApiClientError } from '../../api/client';
 import { authApi } from '../../api/endpoints';
 import { LuxuryArchEmblem, LuxuryMedallion } from '../../components/ArchMotif';
 import { Button } from '../../components/Button';
+import { FallingPassword } from '../../components/FallingPassword';
 import { Input } from '../../components/Input';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
@@ -182,108 +183,135 @@ export function AuthFlowScreen({
           ) : null}
         </View>
 
-        <View style={styles.header}>
-          <Text style={styles.heroTitleLeft}>{title}</Text>
-          <Text style={styles.heroSubtitleLeft}>{subtitle}</Text>
-        </View>
-
-        <View style={styles.formSection}>
-          {error ? (
-            <View style={styles.errorBanner}>
-              <Text style={styles.errorBannerText}>{error}</Text>
-            </View>
-          ) : null}
-
-          {infoMessage ? (
-            <View style={styles.infoBanner}>
-              <Text style={styles.infoBannerText}>{infoMessage}</Text>
-            </View>
-          ) : null}
-
-          {mode === 'register' ? (
-            <Input
-              label="Full name"
-              placeholder="Abebe Bikila"
-              value={displayName}
-              onChangeText={setDisplayName}
-              autoCapitalize="words"
+        {mode === 'login' ? (
+          <View style={styles.fallingLoginWrap}>
+            <FallingPassword
+              logo={<LuxuryMedallion kind="monogram" letter="G" size={44} />}
+              defaultEmail={email}
+              errorMessage={error}
+              onForgot={() => switchMode('forgot')}
+              onLogin={async ({ email: loginEmail, password: loginPassword }) => {
+                setError(null);
+                if (!loginEmail.trim()) {
+                  setError('Please enter your email address.');
+                  return false;
+                }
+                if (!loginPassword) {
+                  setError('Please enter your password.');
+                  return false;
+                }
+                try {
+                  await signIn(loginEmail.trim(), loginPassword);
+                  return true;
+                } catch (err) {
+                  setError(
+                    err instanceof ApiClientError
+                      ? err.message
+                      : 'Wrong email or password. Try again.',
+                  );
+                  return false;
+                }
+              }}
+              onSuccess={() => onSuccess?.()}
+              options={[
+                {
+                  label: 'Create account',
+                  onPress: () => switchMode('register'),
+                },
+              ]}
             />
-          ) : null}
+          </View>
+        ) : (
+          <>
+            <View style={styles.header}>
+              <Text style={styles.heroTitleLeft}>{title}</Text>
+              <Text style={styles.heroSubtitleLeft}>{subtitle}</Text>
+            </View>
 
-          <Input
-            label="Email address"
-            placeholder="you@example.com"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-
-          {mode !== 'forgot' ? (
-            <Input
-              label="Password"
-              placeholder={mode === 'register' ? 'At least 8 characters' : 'Enter password'}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-            />
-          ) : null}
-
-          {mode === 'register' ? (
-            <>
-              <Input
-                label="Phone (optional)"
-                placeholder="+251911000000"
-                value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
-              />
-              <View style={styles.switchRow}>
-                <View style={styles.switchTextWrap}>
-                  <Text style={styles.switchTitle}>Enable organizer workspace</Text>
-                  <Text style={styles.switchSubtitle}>
-                    Publish events, ticket categories, and entry staff
-                  </Text>
+            <View style={styles.formSection}>
+              {error ? (
+                <View style={styles.errorBanner}>
+                  <Text style={styles.errorBannerText}>{error}</Text>
                 </View>
-                <Switch
-                  value={registerAsOrganizer}
-                  onValueChange={setRegisterAsOrganizer}
-                  trackColor={{ false: colors.borderSubtle, true: colors.goldMid }}
-                  thumbColor={registerAsOrganizer ? colors.goldLight : colors.ivory}
+              ) : null}
+
+              {infoMessage ? (
+                <View style={styles.infoBanner}>
+                  <Text style={styles.infoBannerText}>{infoMessage}</Text>
+                </View>
+              ) : null}
+
+              {mode === 'register' ? (
+                <Input
+                  label="Full name"
+                  placeholder="Abebe Bikila"
+                  value={displayName}
+                  onChangeText={setDisplayName}
+                  autoCapitalize="words"
                 />
-              </View>
-            </>
-          ) : null}
+              ) : null}
 
-          <Button
-            label={
-              mode === 'login'
-                ? 'Sign in'
-                : mode === 'register'
-                  ? 'Create account'
-                  : 'Send reset instructions'
-            }
-            onPress={() => void handleSubmit()}
-            loading={submitting}
-            style={styles.submitBtn}
-          />
+              <Input
+                label="Email address"
+                placeholder="you@example.com"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
 
-          {mode === 'login' ? (
-            <View style={styles.linksRow}>
-              <Pressable onPress={() => switchMode('forgot')} hitSlop={8}>
-                <Text style={styles.linkText}>Forgot password?</Text>
-              </Pressable>
-              <Pressable onPress={() => switchMode('register')} hitSlop={8}>
-                <Text style={styles.linkText}>Create account</Text>
+              {mode !== 'forgot' ? (
+                <Input
+                  label="Password"
+                  placeholder={mode === 'register' ? 'At least 8 characters' : 'Enter password'}
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                />
+              ) : null}
+
+              {mode === 'register' ? (
+                <>
+                  <Input
+                    label="Phone (optional)"
+                    placeholder="+251911000000"
+                    value={phone}
+                    onChangeText={setPhone}
+                    keyboardType="phone-pad"
+                  />
+                  <View style={styles.switchRow}>
+                    <View style={styles.switchTextWrap}>
+                      <Text style={styles.switchTitle}>Enable organizer workspace</Text>
+                      <Text style={styles.switchSubtitle}>
+                        Publish events, ticket categories, and entry staff
+                      </Text>
+                    </View>
+                    <Switch
+                      value={registerAsOrganizer}
+                      onValueChange={setRegisterAsOrganizer}
+                      trackColor={{ false: colors.borderSubtle, true: colors.goldMid }}
+                      thumbColor={registerAsOrganizer ? colors.goldLight : colors.ivory}
+                    />
+                  </View>
+                </>
+              ) : null}
+
+              <Button
+                label={
+                  mode === 'register' ? 'Create account' : 'Send reset instructions'
+                }
+                onPress={() => void handleSubmit()}
+                loading={submitting}
+                style={styles.submitBtn}
+              />
+
+              <Pressable style={styles.backLink} onPress={() => switchMode('login')} hitSlop={8}>
+                <Text style={styles.linkText}>Back to sign in</Text>
               </Pressable>
             </View>
-          ) : (
-            <Pressable style={styles.backLink} onPress={() => switchMode('login')} hitSlop={8}>
-              <Text style={styles.linkText}>Back to sign in</Text>
-            </Pressable>
-          )}
-        </View>
+          </>
+        )}
 
         {onSkipAsGuest ? (
           <Button
@@ -384,6 +412,10 @@ const styles = StyleSheet.create({
   },
   formSection: {
     width: '100%',
+  },
+  fallingLoginWrap: {
+    width: '100%',
+    marginTop: spacing.xs,
   },
   errorBanner: {
     backgroundColor: 'rgba(217, 108, 108, 0.14)',
