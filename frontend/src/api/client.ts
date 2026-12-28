@@ -24,7 +24,7 @@ export function registerTokenRefreshHandler(handler: TokenRefreshHandler | null)
   onUnauthorizedRefresh = handler;
 }
 
-const REQUEST_TIMEOUT_MS = 35_000;
+const REQUEST_TIMEOUT_MS = 60_000;
 
 export async function apiRequest<T>(
   path: string,
