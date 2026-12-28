@@ -26,7 +26,26 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       this.logger.warn('DATABASE_URL is not set; skipping initial Prisma connection.');
       return;
     }
-    await this.$connect();
+
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        await this.$connect();
+        return;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (attempt === maxAttempts) {
+          this.logger.error(
+            `Initial Prisma connection failed after ${maxAttempts} attempts; continuing with lazy reconnect: ${message}`,
+          );
+          return;
+        }
+        this.logger.warn(
+          `Prisma connection attempt ${attempt}/${maxAttempts} failed (Neon may be waking up); retrying in 2s...`,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+    }
   }
 
   async onModuleDestroy(): Promise<void> {

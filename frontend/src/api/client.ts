@@ -24,6 +24,8 @@ export function registerTokenRefreshHandler(handler: TokenRefreshHandler | null)
   onUnauthorizedRefresh = handler;
 }
 
+const REQUEST_TIMEOUT_MS = 35_000;
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
@@ -39,18 +41,31 @@ export async function apiRequest<T>(
     headers.Authorization = `Bearer ${accessToken}`;
   }
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
       headers,
+      signal: options.signal ?? controller.signal,
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new ApiClientError(
+        0,
+        'NETWORK_ERROR',
+        `Request timed out reaching GatePass API (${API_BASE_URL}). Please try again.`,
+      );
+    }
     throw new ApiClientError(
       0,
       'NETWORK_ERROR',
       `Unable to reach GatePass API (${API_BASE_URL}). Check your network and EXPO_PUBLIC_API_URL.`,
     );
+  } finally {
+    clearTimeout(timeout);
   }
 
   if (response.status === 401 && retryOnUnauthorized && accessToken && onUnauthorizedRefresh) {
